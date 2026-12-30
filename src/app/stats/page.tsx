@@ -25,6 +25,7 @@ export default function StatsPage() {
     activeCircle,
     openSignInModal,
     getIdToken,
+    t,
   } = useApp();
 
   const currentYear = new Date().getFullYear();
@@ -73,13 +74,10 @@ export default function StatsPage() {
     return (
       <div className="empty-state">
         <BarChart3 size={32} className="muted" />
-        <h1>Watch Stats &amp; Circle Compatibility</h1>
-        <p>
-          Sign in to explore your watch hours, top genres, rating breakdown, and taste match with
-          friends in your circles.
-        </p>
+        <h1>{t("stats.signInTitle")}</h1>
+        <p>{t("stats.signInBody")}</p>
         <button type="button" className="btn btn-primary" onClick={openSignInModal}>
-          Sign in
+          {t("header.signIn")}
         </button>
       </div>
     );
@@ -94,11 +92,11 @@ export default function StatsPage() {
       <div className="page-header">
         <div>
           <h1 style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
-            <BarChart3 size={25} style={{ color: "var(--accent)" }} /> Watch Stats &amp; Taste Match
+            <BarChart3 size={25} style={{ color: "var(--accent)" }} /> {t("stats.title")}
           </h1>
           <p className="page-subtitle">
-            Your personal viewing breakdown and taste compatibility
-            {activeCircle ? ` with "${activeCircle.name}"` : ""}.
+            {t("stats.subtitle")}
+            {activeCircle ? ` · "${activeCircle.name}"` : ""}.
           </p>
         </div>
 
@@ -110,7 +108,7 @@ export default function StatsPage() {
               className={`pill-btn ${year === y ? "active" : ""}`}
               onClick={() => setYear(y)}
             >
-              {y === "all" ? "All Time" : y}
+              {y === "all" ? t("stats.allTime") : y}
             </button>
           ))}
         </div>
@@ -141,7 +139,7 @@ export default function StatsPage() {
               </div>
               <div className="stats-kpi-value tabular">{stats.totalHoursWatched}h</div>
               <div className="muted" style={{ fontSize: "0.8rem" }}>
-                Total Time Watched
+                {t("stats.hoursWatched")}
               </div>
             </div>
 
@@ -151,7 +149,7 @@ export default function StatsPage() {
               </div>
               <div className="stats-kpi-value tabular">{stats.totalWatchedMovies}</div>
               <div className="muted" style={{ fontSize: "0.8rem" }}>
-                Movies Finished
+                {t("stats.moviesFinished")}
               </div>
             </div>
 
@@ -161,7 +159,7 @@ export default function StatsPage() {
               </div>
               <div className="stats-kpi-value tabular">{stats.totalEpisodesWatched}</div>
               <div className="muted" style={{ fontSize: "0.8rem" }}>
-                Episodes Logged ({stats.totalWatchedSeries} series)
+                {t("stats.episodesLogged")} ({stats.totalWatchedSeries} {t("stats.seriesWord")})
               </div>
             </div>
 
@@ -173,7 +171,7 @@ export default function StatsPage() {
                 {stats.averageRating !== null ? `${stats.averageRating}/10` : "—"}
               </div>
               <div className="muted" style={{ fontSize: "0.8rem" }}>
-                Avg Rating ({stats.ratedCount} rated)
+                {t("stats.avgRating")} ({stats.ratedCount} {t("stats.ratedWord")})
               </div>
             </div>
           </div>
@@ -184,7 +182,7 @@ export default function StatsPage() {
               {/* Top Genres */}
               <section className="surface-card stack-md">
                 <h2 style={{ fontSize: "1.12rem", display: "inline-flex", alignItems: "center", gap: 8 }}>
-                  <Sparkles size={17} style={{ color: "var(--accent)" }} /> Top Genres
+                  <Sparkles size={17} style={{ color: "var(--accent)" }} /> {t("stats.topGenres")}
                 </h2>
                 {stats.topGenres.length === 0 ? (
                   <p className="muted" style={{ margin: 0, fontSize: "0.86rem" }}>

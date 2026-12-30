@@ -44,6 +44,8 @@ export default function WatchTonightPage() {
     sharedLists,
     openSignInModal,
     getIdToken,
+    locale,
+    t,
   } = useApp();
 
   const [selectedUids, setSelectedUids] = useState<string[]>([]);
@@ -145,6 +147,7 @@ export default function WatchTonightPage() {
             maxRuntime: maxRuntime || undefined,
             sharedServicesOnly,
             listId: selectedListId || undefined,
+            lang: locale,
           }),
         }
       );
@@ -270,13 +273,10 @@ export default function WatchTonightPage() {
     return (
       <div className="empty-state">
         <Dice5 size={32} className="muted" />
-        <h1>What Should We Watch Tonight?</h1>
-        <p>
-          Sign in to match unwatched titles with friends in your circle and vote on movie night
-          polls.
-        </p>
+        <h1>{t("tonight.signInTitle")}</h1>
+        <p>{t("tonight.signInBody")}</p>
         <button type="button" className="btn btn-primary" onClick={openSignInModal}>
-          Sign in
+          {t("header.signIn")}
         </button>
       </div>
     );
@@ -287,11 +287,10 @@ export default function WatchTonightPage() {
       <div className="page-header">
         <div>
           <h1 style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
-            <Dice5 size={26} style={{ color: "var(--accent)" }} /> Watch Tonight
+            <Dice5 size={26} style={{ color: "var(--accent)" }} /> {t("tonight.title")}
           </h1>
           <p className="page-subtitle">
-            Find titles nobody in your group has seen yet — prioritized by watchlist overlaps and
-            shared streaming services{activeCircle ? ` in "${activeCircle.name}"` : ""}.
+            {t("tonight.subtitle")}
           </p>
         </div>
       </div>
@@ -299,10 +298,10 @@ export default function WatchTonightPage() {
       {!activeCircle ? (
         <div className="empty-state">
           <Users size={30} className="muted" />
-          <h3>Join or create a circle first</h3>
-          <p>Watch Tonight matches watchlists and runs polls inside a circle.</p>
+          <h3>{t("header.manageCircles")}</h3>
+          <p>{t("home.noCircleBody")}</p>
           <Link href="/circle" className="btn btn-primary btn-sm">
-            Manage Circles
+            {t("header.manageCircles")}
           </Link>
         </div>
       ) : (
@@ -312,7 +311,7 @@ export default function WatchTonightPage() {
             <section className="surface-card stack-md">
               <div className="stack-sm" style={{ gap: 8 }}>
                 <div style={{ fontSize: "0.86rem", fontWeight: 700 }}>
-                  Who&apos;s watching tonight? ({selectedUids.length} selected)
+                  {t("tonight.whosWatching")} ({selectedUids.length} {t("tonight.selected")})
                 </div>
                 <div className="row-wrap" style={{ gap: 8 }}>
                   {circleMembers.map((m) => {
@@ -334,15 +333,19 @@ export default function WatchTonightPage() {
               </div>
 
               <div className="row-wrap" style={{ gap: 10 }}>
-                <div className="pill-group" role="group" aria-label="Format">
-                  {(["all", "movie", "tv"] as const).map((t) => (
+                <div className="pill-group" role="group" aria-label={t("tonight.format")}>
+                  {(["all", "movie", "tv"] as const).map((mt) => (
                     <button
-                      key={t}
+                      key={mt}
                       type="button"
-                      className={`pill-btn ${mediaType === t ? "active" : ""}`}
-                      onClick={() => setMediaType(t)}
+                      className={`pill-btn ${mediaType === mt ? "active" : ""}`}
+                      onClick={() => setMediaType(mt)}
                     >
-                      {t === "all" ? "Both" : t === "movie" ? "Movies" : "TV Series"}
+                      {mt === "all"
+                        ? t("common.all")
+                        : mt === "movie"
+                        ? t("common.movies")
+                        : t("common.series")}
                     </button>
                   ))}
                 </div>
@@ -351,9 +354,9 @@ export default function WatchTonightPage() {
                   className="select"
                   value={genreKey}
                   onChange={(e) => setGenreKey(e.target.value)}
-                  aria-label="Genre filter"
+                  aria-label={t("tonight.genre")}
                 >
-                  <option value="">Any Genre</option>
+                  <option value="">{t("discover.allGenres")}</option>
                   {TASTE_GENRES.map((g) => (
                     <option key={g.key} value={g.key}>
                       {g.label}
@@ -365,12 +368,12 @@ export default function WatchTonightPage() {
                   className="select"
                   value={maxRuntime}
                   onChange={(e) => setMaxRuntime(Number(e.target.value))}
-                  aria-label="Max runtime"
+                  aria-label={t("tonight.maxRuntime")}
                 >
-                  <option value={0}>Any Runtime</option>
-                  <option value={100}>Under 100 min</option>
-                  <option value={120}>Under 2 hours</option>
-                  <option value={150}>Under 2h 30m</option>
+                  <option value={0}>{t("tonight.anyLength")}</option>
+                  <option value={90}>{t("tonight.under90")}</option>
+                  <option value={120}>{t("tonight.under120")}</option>
+                  <option value={150}>{t("tonight.under150")}</option>
                 </select>
 
                 {circleSharedLists.length > 0 && (
@@ -378,12 +381,12 @@ export default function WatchTonightPage() {
                     className="select"
                     value={selectedListId}
                     onChange={(e) => setSelectedListId(e.target.value)}
-                    aria-label="Shared list filter"
+                    aria-label={t("tonight.sharedList")}
                   >
-                    <option value="">All Watchlists</option>
+                    <option value="">{t("tonight.anyList")}</option>
                     {circleSharedLists.map((l) => (
                       <option key={l.id} value={l.id}>
-                        List: {l.name}
+                        {l.name}
                       </option>
                     ))}
                   </select>
@@ -398,7 +401,7 @@ export default function WatchTonightPage() {
                     onChange={(e) => setSharedServicesOnly(e.target.checked)}
                   />
                   <span style={{ fontSize: "0.86rem" }}>
-                    Prioritize our shared streaming services
+                    {t("home.onMyServices")}
                   </span>
                 </label>
 
@@ -410,7 +413,7 @@ export default function WatchTonightPage() {
                   onClick={() => void handleFindMatches()}
                 >
                   <Sparkles size={16} />
-                  {loading ? "Matching..." : "Find What to Watch"}
+                  {loading ? t("tonight.finding") : t("tonight.findPicks")}
                 </button>
               </div>
 
@@ -440,10 +443,10 @@ export default function WatchTonightPage() {
                     value={pollTitle}
                     maxLength={80}
                     onChange={(e) => setPollTitle(e.target.value)}
-                    placeholder="Poll title (e.g. Friday Movie Night)"
+                    placeholder={t("tonight.pollTitlePlaceholder")}
                   />
                   <span className="muted" style={{ fontSize: "0.82rem" }}>
-                    {pollSelectedKeys.length}/5 titles selected
+                    {pollSelectedKeys.length}/5 {t("tonight.selected")}
                   </span>
                 </div>
                 <button
@@ -452,11 +455,7 @@ export default function WatchTonightPage() {
                   className="btn btn-primary btn-sm"
                   disabled={creatingPoll || pollSelectedKeys.length < 2}
                 >
-                  {creatingPoll
-                    ? "Creating..."
-                    : pollSelectedKeys.length < 2
-                    ? "Pick at least 2"
-                    : "Start Movie Night Poll"}
+                  {creatingPoll ? t("tonight.creatingPoll") : t("tonight.createPoll")}
                 </button>
               </form>
             )}
@@ -607,7 +606,7 @@ export default function WatchTonightPage() {
                     gap: 8,
                   }}
                 >
-                  <Vote size={18} style={{ color: "var(--accent)" }} /> Movie Night Polls
+                  <Vote size={18} style={{ color: "var(--accent)" }} /> {t("tonight.pollsTitle")}
                 </h2>
                 <span className="muted" style={{ fontSize: "0.78rem" }}>
                   {activeCircle.name}
@@ -616,8 +615,7 @@ export default function WatchTonightPage() {
 
               {polls.length === 0 ? (
                 <p className="muted" style={{ margin: 0, fontSize: "0.86rem" }}>
-                  No polls in <strong>{activeCircle.name}</strong> yet. Select 2–5 suggestions on
-                  the left to start a quick Movie Night vote!
+                  {t("tonight.noPolls")}
                 </p>
               ) : (
                 <div className="stack-md">
@@ -642,8 +640,8 @@ export default function WatchTonightPage() {
                               {poll.title}
                             </div>
                             <div className="muted" style={{ fontSize: "0.75rem" }}>
-                              by {poll.createdByName} · {totalVotes} vote
-                              {totalVotes === 1 ? "" : "s"}
+                              {poll.createdByName} · {totalVotes}{" "}
+                              {totalVotes === 1 ? t("tonight.vote") : t("tonight.votes")}
                             </div>
                           </div>
                           <div className="row-wrap" style={{ gap: 6 }}>
@@ -652,14 +650,18 @@ export default function WatchTonightPage() {
                                 poll.status === "open" ? "tone-emerald" : "tone-slate"
                               }`}
                             >
-                              {poll.status === "open" ? "Open" : "Closed"}
+                              {poll.status === "open" ? t("tonight.open") : t("tonight.closed")}
                             </span>
                             {canManagePoll && (
                               <>
                                 <button
                                   type="button"
                                   className="icon-btn"
-                                  title={poll.status === "open" ? "Close poll" : "Reopen poll"}
+                                  title={
+                                    poll.status === "open"
+                                      ? t("tonight.closePoll")
+                                      : t("tonight.reopenPoll")
+                                  }
                                   onClick={() => void handleTogglePollStatus(poll)}
                                 >
                                   {poll.status === "open" ? <Lock size={13} /> : <Clock size={13} />}
@@ -667,7 +669,7 @@ export default function WatchTonightPage() {
                                 <button
                                   type="button"
                                   className="icon-btn"
-                                  title="Delete poll"
+                                  title={t("common.delete")}
                                   onClick={() => void handleDeletePoll(poll.id)}
                                 >
                                   <Trash2 size={13} />

@@ -30,6 +30,11 @@
           "description": "ISO 3166-1 alpha-2 country code for streaming providers",
           "pattern": "^[A-Z]{2}$"
         },
+        "language": {
+          "type": "string",
+          "description": "Preferred UI and TMDB catalog locale (en-GB, pt-PT, fr-FR, es-ES)",
+          "pattern": "^(en-GB|pt-PT|fr-FR|es-ES)$"
+        },
         "circleIds": {
           "type": "array",
           "description": "IDs of isolated circles this user belongs to (server-managed)",

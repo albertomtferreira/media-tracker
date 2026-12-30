@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
+import { normalizeLocale } from "@/lib/i18n";
 import { getTmdbTitleDetail, TmdbConfigError } from "@/lib/tmdb";
 
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ type: string; id: string }> }
 ) {
   try {
@@ -14,8 +15,10 @@ export async function GET(
     if (!Number.isFinite(numericId) || numericId <= 0) {
       return NextResponse.json({ error: "Invalid TMDB ID" }, { status: 400 });
     }
+    const { searchParams } = new URL(request.url);
+    const language = normalizeLocale(searchParams.get("lang"));
 
-    const detail = await getTmdbTitleDetail(type, numericId);
+    const detail = await getTmdbTitleDetail(type, numericId, language);
     return NextResponse.json(detail);
   } catch (err) {
     if (err instanceof TmdbConfigError) {

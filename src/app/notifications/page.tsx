@@ -50,6 +50,8 @@ export default function NotificationsPage() {
     notifications,
     unreadCount,
     openSignInModal,
+    locale,
+    t,
   } = useApp();
 
   const [filter, setFilter] = useState<FilterTab>("all");
@@ -117,14 +119,14 @@ export default function NotificationsPage() {
     return (
       <div className="empty-state">
         <Bell size={30} className="muted" />
-        <h1>Notification Center</h1>
-        <p>Sign in to view new episode alerts, streaming drops, and circle updates.</p>
+        <h1>{t("notif.title")}</h1>
+        <p>{t("notif.subtitle")}</p>
         <button
           type="button"
           className="btn btn-primary"
           onClick={openSignInModal}
         >
-          Sign in
+          {t("header.signIn")}
         </button>
       </div>
     );
@@ -134,13 +136,8 @@ export default function NotificationsPage() {
     <div className="stack-md">
       <div className="page-header" style={{ marginBottom: 8 }}>
         <div>
-          <h1>Notifications</h1>
-          <p className="page-subtitle tabular">
-            {unreadCount > 0
-              ? `${unreadCount} unread alert${unreadCount === 1 ? "" : "s"}`
-              : "You're all caught up"}{" "}
-            · Alerts older than 30 days are automatically cleared.
-          </p>
+          <h1>{t("notif.title")}</h1>
+          <p className="page-subtitle">{t("notif.subtitle")}</p>
         </div>
         <div className="row-wrap">
           {unreadCount > 0 && (
@@ -154,7 +151,7 @@ export default function NotificationsPage() {
                 )
               }
             >
-              <CheckCheck size={15} /> Mark all read
+              <CheckCheck size={15} /> {t("header.markAllRead")}
             </button>
           )}
           {readIds.length > 0 && (
@@ -168,7 +165,7 @@ export default function NotificationsPage() {
             </button>
           )}
           <Link href="/circle#notifications" className="btn btn-secondary btn-sm">
-            <Settings size={15} /> Preferences
+            <Settings size={15} /> {t("header.preferences")}
           </Link>
         </div>
       </div>
@@ -209,7 +206,7 @@ export default function NotificationsPage() {
               type="button"
               className="icon-btn"
               onClick={dismissBanner}
-              aria-label="Dismiss tip"
+              aria-label={t("home.dismiss")}
             >
               <X size={15} />
             </button>
@@ -224,13 +221,13 @@ export default function NotificationsPage() {
       )}
 
       {/* Filter Tabs */}
-      <div className="pill-group" role="tablist" aria-label="Filter notifications">
+      <div className="pill-group" role="tablist" aria-label={t("header.notifications")}>
         {(
           [
-            ["all", `All (${notifications.length})`],
-            ["unread", `Unread (${unreadCount})`],
-            ["releases", "Episodes & Streaming"],
-            ["circle", "Circle & Lists"],
+            ["all", `${t("notif.all")} (${notifications.length})`],
+            ["unread", `${t("notif.unread")} (${unreadCount})`],
+            ["releases", t("calendar.filterEpisodes")],
+            ["circle", t("nav.circle")],
           ] as const
         ).map(([key, label]) => (
           <button
@@ -247,11 +244,8 @@ export default function NotificationsPage() {
       {filtered.length === 0 ? (
         <div className="empty-state">
           <Sparkles size={26} className="muted" />
-          <h3>No notifications here</h3>
-          <p>
-            When new episodes air, Watchlist movies hit your streaming services, or friends update
-            shared lists, they&apos;ll show up right here.
-          </p>
+          <h3>{t("notif.empty")}</h3>
+          <p>{t("header.noNotifications")}</p>
         </div>
       ) : (
         <div className="stack-sm">
@@ -281,7 +275,7 @@ export default function NotificationsPage() {
                     <div className="row-wrap" style={{ gap: 8 }}>
                       <span className={`status-badge tone-${cat.tone}`}>{cat.label}</span>
                       <span className="muted" style={{ fontSize: "0.78rem" }}>
-                        {formatRelativeTime(n.createdAt)}
+                        {formatRelativeTime(n.createdAt, locale)}
                       </span>
                       {!n.read && <span className="unread-dot" />}
                     </div>

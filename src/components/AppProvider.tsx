@@ -25,8 +25,16 @@ import {
   type Unsubscribe,
 } from "firebase/firestore";
 import { auth, db, handleFirestoreError, OperationType } from "@/lib/firebase-client";
+import { updateUserPreferences } from "@/lib/firestore-actions";
+import {
+  DEFAULT_LOCALE,
+  normalizeLocale,
+  translate,
+  type I18nKey,
+} from "@/lib/i18n";
 import type {
   ActivityEvent,
+  AppLocale,
   AppNotification,
   Circle,
   CircleMemberSummary,
@@ -57,6 +65,9 @@ interface AppContextValue {
   pushSubscriptions: PushSubscriptionDoc[];
   theme: "dark" | "light";
   toggleTheme: () => void;
+  locale: AppLocale;
+  setLocale: (next: AppLocale) => void;
+  t: (key: I18nKey, params?: Record<string, string | number>) => string;
   isOnline: boolean;
   signInError: string | null;
   isEmbeddedPreview: boolean;
@@ -92,6 +103,7 @@ interface AppContextValue {
 
 const ACTIVE_CIRCLE_STORAGE_KEY = "mt-active-circle";
 const EMAIL_LINK_STORAGE_KEY = "mt-email-signin";
+const LOCALE_STORAGE_KEY = "mt-locale";
 const OFFLINE_CACHE_PREFIX = "mt-offline-cache:";
 
 interface OfflineSnapshot {
@@ -182,6 +194,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [pushSubscriptions, setPushSubscriptions] = useState<PushSubscriptionDoc[]>([]);
   const [theme, setTheme] = useState<"dark" | "light">("dark");
+  const [locale, setLocaleState] = useState<AppLocale>(DEFAULT_LOCALE);
   const [isOnline, setIsOnline] = useState<boolean>(true);
   const [signInError, setSignInError] = useState<string | null>(null);
   const [isEmbeddedPreview, setIsEmbeddedPreview] = useState(false);
@@ -200,6 +213,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } else {
       document.documentElement.setAttribute("data-theme", "dark");
     }
+
+    const savedLocale = window.localStorage.getItem(LOCALE_STORAGE_KEY);
+    const initialLocale = normalizeLocale(
+      savedLocale || (typeof navigator !== "undefined" ? navigator.language : DEFAULT_LOCALE)
+    );
+    setLocaleState(initialLocale);
+    document.documentElement.lang = initialLocale;
 
     const savedCircleId = window.localStorage.getItem(ACTIVE_CIRCLE_STORAGE_KEY);
     if (savedCircleId) {
@@ -234,6 +254,44 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       window.removeEventListener("offline", onOffline);
     };
   }, []);
+
+  useEffect(() => {
+    if (profile?.language) {
+      const next = normalizeLocale(profile.language);
+      setLocaleState(next);
+      document.documentElement.lang = next;
+      try {
+        window.localStorage.setItem(LOCALE_STORAGE_KEY, next);
+      } catch {
+        // ignore storage errors
+      }
+    }
+  }, [profile?.language]);
+
+  const setLocale = useCallback(
+    (next: AppLocale) => {
+      const clean = normalizeLocale(next);
+      setLocaleState(clean);
+      document.documentElement.lang = clean;
+      try {
+        window.localStorage.setItem(LOCALE_STORAGE_KEY, clean);
+      } catch {
+        // ignore storage errors
+      }
+      if (firebaseUser && profile) {
+        void updateUserPreferences(profile.uid, { language: clean }).catch(() => {
+          // keep local selection even if offline
+        });
+      }
+    },
+    [firebaseUser, profile]
+  );
+
+  const t = useCallback(
+    (key: I18nKey, params?: Record<string, string | number>) =>
+      translate(locale, key, params),
+    [locale]
+  );
 
   const setActiveCircleId = useCallback((circleId: string) => {
     setActiveCircleIdState(circleId);
@@ -806,6 +864,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       pushSubscriptions,
       theme,
       toggleTheme,
+      locale,
+      setLocale,
+      t,
       isOnline,
       signInError,
       isEmbeddedPreview,
@@ -848,6 +909,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       pushSubscriptions,
       theme,
       toggleTheme,
+      locale,
+      setLocale,
+      t,
       isOnline,
       signInError,
       isEmbeddedPreview,

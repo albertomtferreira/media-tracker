@@ -47,6 +47,8 @@ export default function HomePage() {
     openSignInModal,
     openOnboarding,
     getIdToken,
+    locale,
+    t,
   } = useApp();
 
   const [trendingPreview, setTrendingPreview] = useState<TmdbMediaSummary[]>([]);
@@ -74,7 +76,7 @@ export default function HomePage() {
       .then(async (token) => {
         if (!token || cancelled) return;
         const res = await fetch(
-          `/api/tmdb/for-you?page=1&onMyServices=${forYouOnMyServices ? "true" : "false"}`,
+          `/api/tmdb/for-you?page=1&onMyServices=${forYouOnMyServices ? "true" : "false"}&lang=${encodeURIComponent(locale)}`,
           { headers: { Authorization: `Bearer ${token}` } }
         );
         if (!res.ok) return;
@@ -97,12 +99,13 @@ export default function HomePage() {
     JSON.stringify(profile?.mediaPrefs || {}),
     JSON.stringify(profile?.streamingServiceIds || []),
     forYouOnMyServices,
+    locale,
     getIdToken,
   ]);
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/tmdb/discover?mode=trending&type=all&page=1")
+    fetch(`/api/tmdb/discover?mode=trending&type=all&page=1&lang=${encodeURIComponent(locale)}`)
       .then(async (res) => {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Could not load trending titles");
@@ -119,7 +122,7 @@ export default function HomePage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [locale]);
 
   const upNextShows = useMemo(
     () =>
@@ -196,7 +199,9 @@ export default function HomePage() {
       );
 
       // Fetch title details & regular seasons to recompute exact Up Next & Caught Up / Watched transition
-      const detailRes = await fetch(`/api/tmdb/title/tv/${entry.tmdbId}`);
+      const detailRes = await fetch(
+        `/api/tmdb/title/tv/${entry.tmdbId}?lang=${encodeURIComponent(locale)}`
+      );
       if (!detailRes.ok) {
         await saveMediaEntry({
           profile,
@@ -222,7 +227,9 @@ export default function HomePage() {
       const regularSeasons = detail.seasons.filter((s) => s.seasonNumber > 0);
       const seasonEpisodes = await Promise.all(
         regularSeasons.map(async (s) => {
-          const r = await fetch(`/api/tmdb/title/tv/${entry.tmdbId}/season/${s.seasonNumber}`);
+          const r = await fetch(
+            `/api/tmdb/title/tv/${entry.tmdbId}/season/${s.seasonNumber}?lang=${encodeURIComponent(locale)}`
+          );
           if (!r.ok) return [] as TmdbEpisode[];
           const d = (await r.json()) as { episodes?: TmdbEpisode[] };
           return d.episodes || [];
@@ -284,16 +291,13 @@ export default function HomePage() {
     );
   }
 
-  // Signed-out visitor landing view (shows real TMDB catalog + Sign in with Google)
+  // Signed-out visitor landing view (shows real TMDB catalog + Sign in)
   if (!firebaseUser || !profile) {
     return (
       <div>
         <section className="welcome-hero">
-          <h1>Track every film and series with your inner circle.</h1>
-          <p>
-            Search any movie or show, check off episodes with an automatic Up Next queue, see where
-            to stream in your region, and share watchlists and ratings with friends and family.
-          </p>
+          <h1>{t("home.heroTitle")}</h1>
+          <p>{t("home.heroSubtitle")}</p>
           <div className="hero-actions">
             <button
               type="button"
@@ -301,10 +305,10 @@ export default function HomePage() {
               className="btn btn-primary"
               onClick={openSignInModal}
             >
-              Sign in
+              {t("header.signIn")}
             </button>
             <Link href="/discover" className="btn btn-secondary">
-              <Compass size={16} /> Explore Movies &amp; Series
+              <Compass size={16} /> {t("home.exploreCta")}
             </Link>
           </div>
         </section>
@@ -319,10 +323,10 @@ export default function HomePage() {
           <section className="section-block">
             <div className="section-head">
               <h2>
-                <Sparkles size={18} /> Trending This Week
+                <Sparkles size={18} /> {t("home.trendingWeek")}
               </h2>
               <Link href="/discover" className="section-link">
-                Browse all
+                {t("common.browseAll")}
               </Link>
             </div>
             <div className="poster-grid">
@@ -362,36 +366,33 @@ export default function HomePage() {
     <div>
       <div className="page-header">
         <div>
-          <h1>Welcome back, {profile.displayName.split(" ")[0]}</h1>
-          <p className="page-subtitle">
-            Your Up Next queue, personalized picks, and what your circle has been watching.
-          </p>
+          <h1>{t("home.welcomeBack", { name: profile.displayName.split(" ")[0] })}</h1>
+          <p className="page-subtitle">{t("home.subtitle")}</p>
         </div>
         <div className="row-wrap" style={{ gap: 8 }}>
           <Link href="/tonight" className="btn btn-secondary btn-sm">
-            <Dice5 size={15} /> Watch Tonight
+            <Dice5 size={15} /> {t("home.watchTonight")}
           </Link>
           <Link href="/calendar" className="btn btn-secondary btn-sm">
-            <Calendar size={15} /> Calendar
+            <Calendar size={15} /> {t("nav.calendar")}
           </Link>
           <Link href="/stats" className="btn btn-secondary btn-sm">
-            <BarChart3 size={15} /> Stats
+            <BarChart3 size={15} /> {t("nav.stats")}
           </Link>
           <Link href="/discover" className="btn btn-primary btn-sm">
-            <Compass size={15} /> Discover
+            <Compass size={15} /> {t("nav.discover")}
           </Link>
         </div>
       </div>
 
       {showExistingUserSetupBanner && (
-        <div className="onboarding-banner" role="region" aria-label="Personalize your preferences">
+        <div className="onboarding-banner" role="region" aria-label={t("home.personalizeTitle")}>
           <div>
             <div style={{ fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 6 }}>
-              <Sparkles size={16} style={{ color: "var(--accent)" }} /> Personalize ReelCircle
+              <Sparkles size={16} style={{ color: "var(--accent)" }} /> {t("home.personalizeTitle")}
             </div>
             <p className="muted" style={{ margin: "3px 0 0", fontSize: "0.86rem" }}>
-              Pick your streaming subscriptions, favorite genres, and circle activity privacy in 3
-              quick steps to unlock tailored recommendations.
+              {t("home.personalizeBody")}
             </p>
           </div>
           <div className="row-wrap" style={{ gap: 8 }}>
@@ -401,7 +402,7 @@ export default function HomePage() {
               className="btn btn-primary btn-sm"
               onClick={openOnboarding}
             >
-              Start Setup
+              {t("home.startSetup")}
             </button>
             <button
               type="button"
@@ -409,7 +410,7 @@ export default function HomePage() {
               disabled={dismissingBanner}
               onClick={() => void handleDismissBanner()}
             >
-              Dismiss
+              {t("home.dismiss")}
             </button>
           </div>
         </div>
@@ -422,22 +423,19 @@ export default function HomePage() {
           <section className="section-block">
             <div className="section-head">
               <h2>
-                <Tv size={19} /> Up Next
+                <Tv size={19} /> {t("home.upNext")}
               </h2>
               <Link href="/library" className="section-link">
-                My Library
+                {t("home.myLibrary")}
               </Link>
             </div>
 
             {upNextShows.length === 0 ? (
               <div className="empty-state">
-                <h3>Your Up Next queue is clear</h3>
-                <p>
-                  Start tracking a TV series and tick off an episode — your next unwatched aired
-                  episode will appear right here.
-                </p>
+                <h3>{t("home.upNextEmptyTitle")}</h3>
+                <p>{t("home.upNextEmptyBody")}</p>
                 <Link href="/discover" className="btn btn-secondary btn-sm">
-                  Search TV Series
+                  {t("home.searchTv")}
                 </Link>
               </div>
             ) : (
@@ -473,7 +471,8 @@ export default function HomePage() {
                       <div className="up-next-footer">
                         <span className="muted tabular" style={{ fontSize: "0.8rem" }}>
                           {watchedCount}
-                          {entry.airedEpisodesCount ? ` / ${entry.airedEpisodesCount}` : ""} watched
+                          {entry.airedEpisodesCount ? ` / ${entry.airedEpisodesCount}` : ""}{" "}
+                          {t("home.watchedCount")}
                         </span>
                         <button
                           type="button"
@@ -483,7 +482,9 @@ export default function HomePage() {
                           onClick={() => void handleQuickMarkNextEpisode(entry)}
                         >
                           <Check size={14} />
-                          {checkingEntryId === entry.id ? "Updating..." : "Mark Watched"}
+                          {checkingEntryId === entry.id
+                            ? t("home.updating")
+                            : t("home.markWatched")}
                         </button>
                       </div>
                     </article>
@@ -497,15 +498,15 @@ export default function HomePage() {
           <section className="section-block">
             <div className="section-head">
               <h2>
-                <PlayCircle size={19} /> Continue Watching
+                <PlayCircle size={19} /> {t("home.continueWatching")}
               </h2>
               <Link href="/library" className="section-link">
-                See all
+                {t("common.seeAll")}
               </Link>
             </div>
             {continueWatching.length === 0 ? (
               <div className="empty-state">
-                <p>No movies or series currently marked as Watching.</p>
+                <p>{t("home.continueEmpty")}</p>
               </div>
             ) : (
               <div className="poster-grid">
@@ -535,10 +536,10 @@ export default function HomePage() {
             <section className="section-block">
               <div className="section-head">
                 <h2>
-                  <Sparkles size={18} /> Upcoming from People You Follow
+                  <Sparkles size={18} /> {t("home.upcomingFollowed")}
                 </h2>
                 <Link href="/library?tab=following" className="section-link">
-                  Manage Following ({followedPeople.length})
+                  {t("home.manageFollowing", { n: followedPeople.length })}
                 </Link>
               </div>
               <div className="poster-grid">
@@ -562,10 +563,10 @@ export default function HomePage() {
             <section className="section-block">
               <div className="section-head">
                 <h2>
-                  <Bookmark size={18} /> On Your Watchlist
+                  <Bookmark size={18} /> {t("home.onWatchlist")}
                 </h2>
                 <Link href="/library" className="section-link">
-                  View full list
+                  {t("home.viewFullList")}
                 </Link>
               </div>
               <div className="poster-grid">
@@ -584,11 +585,12 @@ export default function HomePage() {
               </div>
             </section>
           )}
+
           {/* Picked for You */}
           <section className="section-block">
             <div className="section-head" style={{ flexWrap: "wrap", gap: 8 }}>
               <h2>
-                <Sparkles size={18} /> Picked for You
+                <Sparkles size={18} /> {t("home.pickedForYou")}
               </h2>
               <div className="row-wrap" style={{ gap: 8 }}>
                 {hasUserServices && (
@@ -599,14 +601,14 @@ export default function HomePage() {
                     style={{ padding: "4px 10px", fontSize: "0.78rem" }}
                     onClick={() => setForYouOnMyServices((v) => !v)}
                   >
-                    <Tv size={12} /> On My Services
+                    <Tv size={12} /> {t("home.onMyServices")}
                   </button>
                 )}
                 <Link href="/circle#taste" className="section-link">
-                  Tune Taste
+                  {t("home.tuneTaste")}
                 </Link>
                 <Link href="/discover?mode=for_you" className="section-link">
-                  See all
+                  {t("common.seeAll")}
                 </Link>
               </div>
             </div>
@@ -621,15 +623,15 @@ export default function HomePage() {
               <div className="surface-card row-between" style={{ flexWrap: "wrap", gap: 10 }}>
                 <p className="muted" style={{ margin: 0, fontSize: "0.88rem" }}>
                   {forYouOnMyServices
-                    ? "No matches on your selected streaming services right now — try turning off 'On My Services' or adjusting your taste settings."
-                    : "Set your favorite genres and languages to get tailored movie and series picks."}
+                    ? t("home.noServiceMatches")
+                    : t("home.setTastePrompt")}
                 </p>
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
                   onClick={openOnboarding}
                 >
-                  Set Taste Preferences
+                  {t("home.setTasteBtn")}
                 </button>
               </div>
             ) : (
@@ -656,28 +658,29 @@ export default function HomePage() {
         <aside className="section-block">
           <div className="section-head">
             <h2>
-              <Activity size={18} /> {activeCircle ? `${activeCircle.name} Activity` : "Circle Activity"}
+              <Activity size={18} />{" "}
+              {activeCircle
+                ? t("home.circleActivityNamed", { name: activeCircle.name })
+                : t("home.circleActivity")}
             </h2>
             <Link href="/circle" className="section-link">
-              {activeCircle ? "Manage" : "Circles"}
+              {t("common.manage")}
             </Link>
           </div>
 
           {!activeCircle ? (
             <div className="surface-card stack-sm">
               <p className="muted" style={{ margin: 0, fontSize: "0.88rem" }}>
-                You&apos;re not in any circle right now. Create a circle or redeem an invite code to
-                share watch activity with friends.
+                {t("home.noCircleBody")}
               </p>
               <Link href="/circle" className="btn btn-primary btn-sm" style={{ alignSelf: "flex-start" }}>
-                Manage Circles
+                {t("header.manageCircles")}
               </Link>
             </div>
           ) : recentActivity.length === 0 ? (
             <div className="surface-card">
               <p className="muted" style={{ margin: 0, fontSize: "0.88rem" }}>
-                Activity from you and friends in <strong>{activeCircle.name}</strong> will appear
-                here as you log movies, episodes, ratings, and shared lists.
+                {t("home.noActivityBody", { name: activeCircle.name })}
               </p>
             </div>
           ) : (

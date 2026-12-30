@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { AuthError, getAdminDb, verifyRequestAuth } from "@/lib/firebase-admin";
+import { normalizeLocale } from "@/lib/i18n";
 import { discoverPersonalizedTmdb, isTmdbConfigured } from "@/lib/tmdb";
 import { TASTE_GENRES } from "@/lib/tracking";
 import {
@@ -41,6 +42,7 @@ export async function GET(request: Request) {
     const page = Math.max(1, Math.min(10, Math.trunc(Number(searchParams.get("page"))) || 1));
     const onMyServices = searchParams.get("onMyServices") === "true";
     const typeOverride = searchParams.get("type"); // optional "movie" | "tv" | "all"
+    const langParam = searchParams.get("lang");
 
     const db = getAdminDb();
     const [userSnap, entriesSnap] = await Promise.all([
@@ -57,6 +59,7 @@ export async function GET(request: Request) {
     }
 
     const profile = userSnap.data() as UserProfile;
+    const language = normalizeLocale(langParam || profile.language);
     const prefs: MediaPreferences = {
       ...DEFAULT_MEDIA_PREFS,
       ...(profile.mediaPrefs || {}),
@@ -104,6 +107,7 @@ export async function GET(request: Request) {
         watchRegion: applyServices ? watchRegion : undefined,
         watchProviderIds: applyServices ? userServices : undefined,
         page,
+        language,
       });
 
     const fetchTv = () =>
@@ -116,6 +120,7 @@ export async function GET(request: Request) {
         watchRegion: applyServices ? watchRegion : undefined,
         watchProviderIds: applyServices ? userServices : undefined,
         page,
+        language,
       });
 
     let combined: TmdbMediaSummary[] = [];

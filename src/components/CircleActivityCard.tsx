@@ -30,25 +30,31 @@ import {
   tmdbImageUrl,
 } from "@/lib/tracking";
 import type { ActivityComment, ActivityEvent } from "@/lib/types";
+import type { I18nKey } from "@/lib/i18n";
 
-function describeActivity(ev: ActivityEvent): string {
+function describeActivity(
+  ev: ActivityEvent,
+  t: (key: I18nKey, params?: Record<string, string | number>) => string
+): string {
   switch (ev.action) {
     case "started":
-      return ev.episodeLabel ? `started watching (${ev.episodeLabel})` : "started watching";
+      return ev.episodeLabel ? `${t("activity.started")} (${ev.episodeLabel})` : t("activity.started");
     case "watched":
-      return ev.listName ? `watched from "${ev.listName}"` : "finished watching";
+      return ev.listName ? `${t("activity.watched")} ("${ev.listName}")` : t("activity.watched");
     case "caught_up":
-      return "caught up on";
+      return t("activity.caught_up");
     case "rated":
-      return ev.rating ? `rated ${ev.rating.toFixed(1)}/10` : "rated";
+      return ev.rating ? `${t("activity.rated")} ${ev.rating.toFixed(1)}/10` : t("activity.rated");
     case "reviewed":
-      return "wrote a review for";
+      return t("activity.reviewed");
     case "added_to_watchlist":
-      return "wants to watch";
+      return t("activity.added_to_watchlist");
     case "added_to_shared_list":
-      return ev.listName ? `added to "${ev.listName}"` : "added to a shared list";
+      return ev.listName
+        ? `${t("activity.added_to_shared_list")} "${ev.listName}"`
+        : t("activity.added_to_shared_list");
     default:
-      return "updated";
+      return t("activity.watched");
   }
 }
 
@@ -58,7 +64,7 @@ interface CircleActivityCardProps {
 }
 
 export function CircleActivityCard({ ev, circleId }: CircleActivityCardProps) {
-  const { profile, isActiveCircleAdmin } = useApp();
+  const { profile, isActiveCircleAdmin, locale, t } = useApp();
 
   const [pickerOpen, setPickerOpen] = useState(false);
   const [threadOpen, setThreadOpen] = useState(false);
@@ -155,11 +161,11 @@ export function CircleActivityCard({ ev, circleId }: CircleActivityCardProps) {
           )}
           <div className="activity-body">
             <div>
-              <strong>{ev.actorName}</strong> {describeActivity(ev)}{" "}
+              <strong>{ev.actorName}</strong> {describeActivity(ev, t)}{" "}
               <strong style={{ color: "var(--accent)" }}>{ev.title}</strong>
             </div>
             <div className="activity-time row-wrap" style={{ gap: 8 }}>
-              <span>{formatRelativeTime(ev.createdAt)}</span>
+              <span>{formatRelativeTime(ev.createdAt, locale)}</span>
               {typeof ev.rating === "number" && ev.rating > 0 && (
                 <span
                   className="row-wrap tabular"
@@ -177,8 +183,8 @@ export function CircleActivityCard({ ev, circleId }: CircleActivityCardProps) {
             type="button"
             className="activity-delete-btn"
             disabled={deletingSelf}
-            title="Remove this activity item"
-            aria-label="Remove activity item"
+            title={t("common.delete")}
+            aria-label={t("common.delete")}
             onClick={() => void handleDeleteActivity()}
           >
             <Trash2 size={13} />
@@ -213,7 +219,7 @@ export function CircleActivityCard({ ev, circleId }: CircleActivityCardProps) {
           <button
             type="button"
             className="reaction-add-btn"
-            title="Add reaction"
+            title="+"
             aria-label="Add reaction"
             onClick={() => setPickerOpen((o) => !o)}
           >
@@ -242,7 +248,7 @@ export function CircleActivityCard({ ev, circleId }: CircleActivityCardProps) {
           onClick={() => setThreadOpen((o) => !o)}
         >
           <MessageCircle size={13} />
-          <span>{replyCount > 0 ? `Replies (${replyCount})` : "Reply"}</span>
+          <span>{replyCount > 0 ? `(${replyCount})` : ""}</span>
         </button>
       </div>
 
@@ -251,11 +257,11 @@ export function CircleActivityCard({ ev, circleId }: CircleActivityCardProps) {
         <div className="activity-replies">
           {loadingComments ? (
             <div className="muted" style={{ fontSize: "0.76rem" }}>
-              Loading replies...
+              {t("common.loading")}
             </div>
           ) : comments.length === 0 ? (
             <div className="muted" style={{ fontSize: "0.76rem" }}>
-              No replies yet — drop a quick note!
+              {t("activity.replyPlaceholder")}
             </div>
           ) : (
             <div className="stack-sm" style={{ gap: 6 }}>
@@ -271,15 +277,15 @@ export function CircleActivityCard({ ev, circleId }: CircleActivityCardProps) {
                       <span style={{ fontWeight: 600 }}>{c.authorName}</span>{" "}
                       <span>{c.text}</span>
                       <span className="muted" style={{ marginLeft: 6, fontSize: "0.72rem" }}>
-                        {formatRelativeTime(c.createdAt)}
+                        {formatRelativeTime(c.createdAt, locale)}
                       </span>
                     </div>
                     {canDeleteComment && (
                       <button
                         type="button"
                         className="activity-delete-btn"
-                        title="Delete reply"
-                        aria-label="Delete reply"
+                        title={t("common.delete")}
+                        aria-label={t("common.delete")}
                         onClick={() => void deleteActivityComment(circleId, ev.id, c.id)}
                       >
                         <Trash2 size={11} />
@@ -295,7 +301,7 @@ export function CircleActivityCard({ ev, circleId }: CircleActivityCardProps) {
             <input
               type="text"
               className="activity-reply-input"
-              placeholder="Write a short reply..."
+              placeholder={t("activity.replyPlaceholder")}
               value={replyText}
               maxLength={280}
               onChange={(e) => setReplyText(e.target.value)}

@@ -15,12 +15,12 @@ import {
   Dice5,
   ExternalLink,
   Film,
+  Globe,
   Home,
   KeyRound,
   ListChecks,
   LogOut,
   Moon,
-  Search,
   Sun,
   Users,
   WifiOff,
@@ -30,25 +30,26 @@ import { OnboardingWizard } from "./OnboardingWizard";
 import { SearchAutocomplete } from "./SearchAutocomplete";
 import { SignInModal } from "./SignInModal";
 import { markAllNotificationsRead, markNotificationRead } from "@/lib/firestore-actions";
+import { getLocaleShortCode, SUPPORTED_LOCALES, type I18nKey } from "@/lib/i18n";
 import { formatRelativeTime, tmdbImageUrl } from "@/lib/tracking";
 
-const DESKTOP_NAV_ITEMS = [
-  { href: "/", label: "Home", icon: Home },
-  { href: "/discover", label: "Discover", icon: Compass },
-  { href: "/library", label: "Library", icon: Bookmark },
-  { href: "/tonight", label: "Tonight", icon: Dice5 },
-  { href: "/calendar", label: "Calendar", icon: Calendar },
-  { href: "/stats", label: "Stats", icon: BarChart3 },
-  { href: "/lists", label: "Shared", icon: ListChecks },
-  { href: "/circle", label: "Circle", icon: Users },
+const DESKTOP_NAV_ITEMS: { href: string; labelKey: I18nKey; icon: React.ComponentType<{ size?: number }> }[] = [
+  { href: "/", labelKey: "nav.home", icon: Home },
+  { href: "/discover", labelKey: "nav.discover", icon: Compass },
+  { href: "/library", labelKey: "nav.library", icon: Bookmark },
+  { href: "/tonight", labelKey: "nav.tonight", icon: Dice5 },
+  { href: "/calendar", labelKey: "nav.calendar", icon: Calendar },
+  { href: "/stats", labelKey: "nav.stats", icon: BarChart3 },
+  { href: "/lists", labelKey: "nav.shared", icon: ListChecks },
+  { href: "/circle", labelKey: "nav.circle", icon: Users },
 ];
 
-const MOBILE_NAV_ITEMS = [
-  { href: "/", label: "Home", icon: Home },
-  { href: "/discover", label: "Discover", icon: Compass },
-  { href: "/library", label: "Library", icon: Bookmark },
-  { href: "/lists", label: "Shared", icon: ListChecks },
-  { href: "/circle", label: "Circle", icon: Users },
+const MOBILE_NAV_ITEMS: { href: string; labelKey: I18nKey; icon: React.ComponentType<{ size?: number }> }[] = [
+  { href: "/", labelKey: "nav.home", icon: Home },
+  { href: "/discover", labelKey: "nav.discover", icon: Compass },
+  { href: "/library", labelKey: "nav.library", icon: Bookmark },
+  { href: "/lists", labelKey: "nav.shared", icon: ListChecks },
+  { href: "/circle", labelKey: "nav.circle", icon: Users },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -66,6 +67,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     unreadCount,
     theme,
     toggleTheme,
+    locale,
+    setLocale,
+    t,
     isOnline,
     openSignInModal,
     signOut,
@@ -81,16 +85,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [joining, setJoining] = useState(false);
   const [bellOpen, setBellOpen] = useState(false);
   const [circleMenuOpen, setCircleMenuOpen] = useState(false);
+  const [langMenuOpen, setLangMenuOpen] = useState(false);
   const bellRef = useRef<HTMLDivElement | null>(null);
   const circleRef = useRef<HTMLDivElement | null>(null);
+  const langRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setBellOpen(false);
     setCircleMenuOpen(false);
+    setLangMenuOpen(false);
   }, [pathname]);
 
   useEffect(() => {
-    if (!bellOpen && !circleMenuOpen) return;
+    if (!bellOpen && !circleMenuOpen && !langMenuOpen) return;
     const onOutside = (e: MouseEvent) => {
       if (bellOpen && bellRef.current && !bellRef.current.contains(e.target as Node)) {
         setBellOpen(false);
@@ -98,11 +105,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       if (circleMenuOpen && circleRef.current && !circleRef.current.contains(e.target as Node)) {
         setCircleMenuOpen(false);
       }
+      if (langMenuOpen && langRef.current && !langRef.current.contains(e.target as Node)) {
+        setLangMenuOpen(false);
+      }
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setBellOpen(false);
         setCircleMenuOpen(false);
+        setLangMenuOpen(false);
       }
     };
     document.addEventListener("mousedown", onOutside);
@@ -111,7 +122,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       document.removeEventListener("mousedown", onOutside);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [bellOpen, circleMenuOpen]);
+  }, [bellOpen, circleMenuOpen, langMenuOpen]);
 
   const handleRedeem = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -158,7 +169,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   className={`nav-link ${active ? "active" : ""}`}
                 >
                   <Icon size={15} />
-                  <span>{item.label}</span>
+                  <span>{t(item.labelKey)}</span>
                 </Link>
               );
             })}
@@ -173,7 +184,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               if (!q) router.push("/discover");
               else router.push(`/discover?q=${encodeURIComponent(q)}`);
             }}
-            placeholder="Search movies, series & people..."
+            placeholder={t("nav.searchPlaceholder")}
           />
 
           <div className="topbar-actions">
@@ -185,12 +196,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   className={`circle-switcher ${circleMenuOpen ? "open" : ""}`}
                   onClick={() => {
                     setBellOpen(false);
+                    setLangMenuOpen(false);
                     setCircleMenuOpen((o) => !o);
                   }}
                   aria-haspopup="listbox"
                   aria-expanded={circleMenuOpen}
-                  aria-label={`Active circle: ${activeCircle.name}. Click to switch circle`}
-                  title="Switch active circle"
+                  aria-label={`${t("header.switchCircle")}: ${activeCircle.name}`}
+                  title={t("header.switchCircle")}
                 >
                   <Users size={14} className="circle-switcher-icon" />
                   <span className="circle-switcher-label">{activeCircle.name}</span>
@@ -204,9 +216,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <div
                     className="circle-switcher-menu"
                     role="listbox"
-                    aria-label="Select active circle"
+                    aria-label={t("header.switchCircle")}
                   >
-                    <div className="circle-switcher-head">Switch Circle</div>
+                    <div className="circle-switcher-head">{t("header.switchCircle")}</div>
                     <div className="circle-switcher-list">
                       {circles.map((c) => {
                         const isSelected = c.id === activeCircle.id;
@@ -226,7 +238,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                               <span className="circle-switcher-item-name">{c.name}</span>
                               <span className="circle-switcher-item-meta tabular">
                                 {c.memberIds.length}{" "}
-                                {c.memberIds.length === 1 ? "member" : "members"}
+                                {c.memberIds.length === 1
+                                  ? t("header.memberSingular")
+                                  : t("header.memberPlural")}
                               </span>
                             </div>
                             {isSelected && (
@@ -242,7 +256,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         className="section-link"
                         onClick={() => setCircleMenuOpen(false)}
                       >
-                        Manage Circles
+                        {t("header.manageCircles")}
                       </Link>
                     </div>
                   </div>
@@ -256,8 +270,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   type="button"
                   id="notif-bell-btn"
                   className="icon-btn notif-bell-btn"
-                  onClick={() => setBellOpen((o) => !o)}
-                  aria-label="Notifications"
+                  onClick={() => {
+                    setCircleMenuOpen(false);
+                    setLangMenuOpen(false);
+                    setBellOpen((o) => !o);
+                  }}
+                  aria-label={t("header.notifications")}
                   aria-expanded={bellOpen}
                 >
                   <Bell size={17} />
@@ -269,9 +287,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </button>
 
                 {bellOpen && (
-                  <div className="notif-popover" role="region" aria-label="Recent notifications">
+                  <div className="notif-popover" role="region" aria-label={t("header.notifications")}>
                     <div className="notif-popover-head">
-                      <strong>Notifications</strong>
+                      <strong>{t("header.notifications")}</strong>
                       {unreadCount > 0 && (
                         <button
                           type="button"
@@ -279,14 +297,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                           style={{ background: "none", border: "none", cursor: "pointer", padding: 0, display: "inline-flex", alignItems: "center", gap: 4 }}
                           onClick={() => void handleMarkAllRead()}
                         >
-                          <CheckCheck size={14} /> Mark all read
+                          <CheckCheck size={14} /> {t("header.markAllRead")}
                         </button>
                       )}
                     </div>
 
                     {notifications.length === 0 ? (
                       <div className="notif-empty muted">
-                        You&apos;re all caught up — no notifications yet.
+                        {t("header.noNotifications")}
                       </div>
                     ) : (
                       <div className="notif-popover-list">
@@ -313,7 +331,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                                 <div className="notif-mini-title">{n.title}</div>
                                 <div className="notif-mini-text">{n.body}</div>
                                 <div className="notif-mini-time">
-                                  {formatRelativeTime(n.createdAt)}
+                                  {formatRelativeTime(n.createdAt, locale)}
                                 </div>
                               </div>
                               {!n.read && <span className="unread-dot" aria-label="Unread" />}
@@ -329,7 +347,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         className="section-link"
                         onClick={() => setBellOpen(false)}
                       >
-                        Open Notification Center
+                        {t("header.openNotifCenter")}
                       </Link>
                       <Link
                         href="/circle#notifications"
@@ -337,7 +355,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         style={{ fontSize: "0.8rem" }}
                         onClick={() => setBellOpen(false)}
                       >
-                        Preferences
+                        {t("header.preferences")}
                       </Link>
                     </div>
                   </div>
@@ -345,12 +363,69 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </div>
             )}
 
+            {/* Compact Language Switcher */}
+            <div className="circle-switcher-wrap" ref={langRef}>
+              <button
+                type="button"
+                id="header-lang-switcher"
+                className={`circle-switcher lang-switcher ${langMenuOpen ? "open" : ""}`}
+                onClick={() => {
+                  setBellOpen(false);
+                  setCircleMenuOpen(false);
+                  setLangMenuOpen((o) => !o);
+                }}
+                aria-haspopup="listbox"
+                aria-expanded={langMenuOpen}
+                aria-label={`${t("header.language")}: ${locale}`}
+                title={t("header.language")}
+              >
+                <Globe size={14} className="circle-switcher-icon" />
+                <span className="tabular">{getLocaleShortCode(locale)}</span>
+              </button>
+
+              {langMenuOpen && (
+                <div
+                  className="circle-switcher-menu lang-switcher-menu"
+                  role="listbox"
+                  aria-label={t("header.language")}
+                >
+                  <div className="circle-switcher-head">{t("header.language")}</div>
+                  <div className="circle-switcher-list">
+                    {SUPPORTED_LOCALES.map((loc) => {
+                      const isSelected = loc.code === locale;
+                      return (
+                        <button
+                          key={loc.code}
+                          type="button"
+                          role="option"
+                          aria-selected={isSelected}
+                          className={`circle-switcher-item ${isSelected ? "active" : ""}`}
+                          onClick={() => {
+                            setLocale(loc.code);
+                            setLangMenuOpen(false);
+                          }}
+                        >
+                          <div className="circle-switcher-item-info">
+                            <span className="circle-switcher-item-name">{loc.nativeLabel}</span>
+                            <span className="circle-switcher-item-meta tabular">{loc.code}</span>
+                          </div>
+                          {isSelected && (
+                            <Check size={15} className="circle-switcher-check" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+
             <button
               type="button"
               id="theme-toggle-btn"
               className="icon-btn"
               onClick={toggleTheme}
-              title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+              title={theme === "dark" ? t("header.themeLight") : t("header.themeDark")}
               aria-label="Toggle color theme"
             >
               {theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
@@ -380,8 +455,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   id="sign-out-btn"
                   className="icon-btn"
                   onClick={() => void signOut()}
-                  title="Sign out"
-                  aria-label="Sign out"
+                  title={t("header.signOut")}
+                  aria-label={t("header.signOut")}
                 >
                   <LogOut size={16} />
                 </button>
@@ -393,7 +468,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 className="btn btn-primary btn-sm"
                 onClick={openSignInModal}
               >
-                Sign in
+                {t("header.signIn")}
               </button>
             ) : null}
           </div>
@@ -403,9 +478,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {!isOnline && (
         <div className="offline-banner" role="status" aria-live="polite">
           <WifiOff size={15} />
-          <span>
-            You&apos;re offline — browsing your cached library and upcoming releases.
-          </span>
+          <span>{t("header.offlineBanner")}</span>
         </div>
       )}
 
@@ -435,16 +508,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <div className="invite-gate-icon">
                 <KeyRound size={24} />
               </div>
-              <h1>Private Circle Invite Required</h1>
+              <h1>{t("invite.title")}</h1>
               <p className="muted">
-                Signed in as <strong>{firebaseUser.email}</strong>. Enter an invite code from your
-                circle admin to unlock your watchlist, episode checklists, and shared lists.
+                {t("invite.signedInAs")} <strong>{firebaseUser.email}</strong>. {t("invite.description")}
               </p>
               <form onSubmit={handleRedeem} className="invite-form">
                 <input
                   id="invite-code-input"
                   type="text"
-                  placeholder="Paste invite code (e.g. X9k2Lm8pQ1aB)"
+                  placeholder={t("invite.placeholder")}
                   value={inviteInput}
                   onChange={(e) => setInviteInput(e.target.value)}
                   required
@@ -455,7 +527,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   className="btn btn-primary"
                   disabled={joining}
                 >
-                  {joining ? "Joining..." : "Join Circle"}
+                  {joining ? t("invite.joining") : t("invite.joinBtn")}
                 </button>
               </form>
               {inviteError && (
@@ -468,7 +540,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 className="btn btn-ghost btn-sm"
                 onClick={() => void signOut()}
               >
-                Use a different account
+                {t("invite.differentAccount")}
               </button>
             </div>
           </section>
@@ -479,10 +551,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <footer className="site-footer">
         <div className="footer-inner">
-          <span>ReelCircle — Private Movie &amp; Series Tracker</span>
-          <span className="muted">
-            Film and TV metadata &amp; streaming availability powered by TMDB.
-          </span>
+          <span>{t("header.footerTagline")}</span>
+          <span className="muted">{t("header.footerAttribution")}</span>
         </div>
       </footer>
 
@@ -498,7 +568,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               className={`mobile-nav-item ${active ? "active" : ""}`}
             >
               <Icon size={20} />
-              <span>{item.label}</span>
+              <span>{t(item.labelKey)}</span>
             </Link>
           );
         })}

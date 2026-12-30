@@ -48,6 +48,7 @@ import {
   subscribeCurrentDevice,
   unsubscribeCurrentDevice,
 } from "@/lib/push-client";
+import { getLocaleNativeName, SUPPORTED_LOCALES } from "@/lib/i18n";
 import { STREAMING_REGIONS, tmdbImageUrl } from "@/lib/tracking";
 import {
   DEFAULT_NOTIFICATION_PREFS,
@@ -70,6 +71,9 @@ export default function CirclePage() {
     openSignInModal,
     redeemInviteCode,
     getIdToken,
+    locale,
+    setLocale,
+    t,
   } = useApp();
 
   // Profile & notification preferences
@@ -83,6 +87,8 @@ export default function CirclePage() {
   const [savingPrefs, setSavingPrefs] = useState(false);
   const [prefSaved, setPrefSaved] = useState(false);
   const [prefError, setPrefError] = useState<string | null>(null);
+  const [syncingLibrary, setSyncingLibrary] = useState(false);
+  const [syncLibraryMsg, setSyncLibraryMsg] = useState<string | null>(null);
 
   // Push notifications & devices
   const [currentEndpoint, setCurrentEndpoint] = useState<string | null>(null);
@@ -179,7 +185,9 @@ export default function CirclePage() {
   useEffect(() => {
     let cancelled = false;
     setLoadingProviders(true);
-    fetch(`/api/tmdb/providers?region=${encodeURIComponent(region)}`)
+    fetch(
+      `/api/tmdb/providers?region=${encodeURIComponent(region)}&lang=${encodeURIComponent(locale)}`
+    )
       .then((r) => (r.ok ? r.json() : null))
       .then((data: { providers?: TmdbProvider[] } | null) => {
         if (!cancelled && data?.providers) {
@@ -193,7 +201,7 @@ export default function CirclePage() {
     return () => {
       cancelled = true;
     };
-  }, [region]);
+  }, [region, locale]);
 
   const loadInvites = useCallback(async () => {
     if (!profile || !activeCircle || !isActiveCircleAdmin) {
@@ -216,6 +224,40 @@ export default function CirclePage() {
     void loadInvites();
   }, [loadInvites]);
 
+  const handleSyncLibraryLanguage = async () => {
+    if (!profile || syncingLibrary) return;
+    setSyncingLibrary(true);
+    setSyncLibraryMsg(null);
+    try {
+      const token = await getIdToken();
+      if (!token) return;
+      const res = await fetch("/api/entries/sync-language", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ lang: locale }),
+      });
+      if (!res.ok) {
+        const err = (await res.json().catch(() => ({}))) as { error?: string };
+        setSyncLibraryMsg(err.error || "Could not sync library titles.");
+        return;
+      }
+      const data = (await res.json()) as { updatedCount?: number };
+      setSyncLibraryMsg(
+        t("circle.syncLibraryDone", {
+          n: data.updatedCount ?? 0,
+          lang: getLocaleNativeName(locale),
+        })
+      );
+    } catch {
+      setSyncLibraryMsg("Could not sync library titles.");
+    } finally {
+      setSyncingLibrary(false);
+    }
+  };
+
   const handleSavePrefs = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!profile) return;
@@ -226,6 +268,7 @@ export default function CirclePage() {
       await updateUserPreferences(profile.uid, {
         displayName,
         region,
+        language: locale,
         streamingServiceIds: selectedServices,
         notificationPrefs: notifPrefs,
       });
@@ -549,7 +592,7 @@ export default function CirclePage() {
     <div className="stack-md">
       <div className="page-header">
         <div>
-          <h1>Your Circles &amp; Settings</h1>
+          <h1>{t("circle.title")}</h1>
           <p className="page-subtitle">
             Each circle is completely private — members of one circle can never see members,
             activity, reviews, or shared lists from your other circles.
@@ -1216,8 +1259,68 @@ export default function CirclePage() {
           <ConnectedSignInMethodsCard />
         </div>
 
-        {/* Right: User Preferences, Taste Profile, Notification Categories & My Streaming Services */}
+        {/* Right: Language, User Preferences, Taste Profile, Notification Categories & My Streaming Services */}
         <aside className="stack-md">
+          <section id="language" className="surface-card stack-md">
+            <div className="stack-sm" style={{ gap: 4 }}>
+              <h2
+                style={{
+                  fontSize: "1.15rem",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 8,
+                }}
+              >
+                <Globe size={18} style={{ color: "var(--accent)" }} /> {t("circle.languageTitle")}
+              </h2>
+              <p className="muted" style={{ margin: 0, fontSize: "0.84rem" }}>
+                {t("circle.languageSubtitle")}
+              </p>
+            </div>
+
+            <div className="row-wrap" style={{ gap: 8 }} role="radiogroup" aria-label={t("circle.languageTitle")}>
+              {SUPPORTED_LOCALES.map((loc) => {
+                const active = locale === loc.code;
+                return (
+                  <button
+                    key={loc.code}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    className={`taste-chip ${active ? "active" : ""}`}
+                    onClick={() => {
+                      setSyncLibraryMsg(null);
+                      setLocale(loc.code);
+                    }}
+                  >
+                    {active && <Check size={12} />}
+                    <strong>{loc.shortCode}</strong>
+                    <span>{loc.nativeLabel}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="row-wrap" style={{ gap: 10, alignItems: "center" }}>
+              <button
+                type="button"
+                id="sync-library-lang-btn"
+                className="btn btn-secondary btn-sm"
+                disabled={syncingLibrary}
+                onClick={() => void handleSyncLibraryLanguage()}
+              >
+                <RefreshCw size={14} />{" "}
+                {syncingLibrary ? t("circle.syncingLibrary") : t("circle.syncLibraryBtn")}
+              </button>
+            </div>
+
+            {syncLibraryMsg && (
+              <p style={{ margin: 0, fontSize: "0.84rem", color: "var(--emerald)" }}>
+                {syncLibraryMsg}
+              </p>
+            )}
+          </section>
+
           <TastePreferencesCard />
 
           <section className="surface-card stack-md">

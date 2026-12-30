@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
+import { normalizeLocale } from "@/lib/i18n";
 import { getTmdbPersonDetail, TmdbConfigError } from "@/lib/tmdb";
 
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
@@ -11,8 +12,10 @@ export async function GET(
     if (!Number.isFinite(personId) || personId <= 0) {
       return NextResponse.json({ error: "Invalid person ID" }, { status: 400 });
     }
+    const { searchParams } = new URL(request.url);
+    const language = normalizeLocale(searchParams.get("lang"));
 
-    const detail = await getTmdbPersonDetail(personId);
+    const detail = await getTmdbPersonDetail(personId, language);
     return NextResponse.json(detail);
   } catch (err) {
     if (err instanceof TmdbConfigError) {

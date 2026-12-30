@@ -223,16 +223,36 @@ export function tmdbImageUrl(
   return `https://image.tmdb.org/t/p/${size}${path}`;
 }
 
-export function formatRelativeTime(iso: string): string {
+export function formatRelativeTime(iso: string, locale: "en-GB" | "pt-PT" | "fr-FR" | "es-ES" = "en-GB"): string {
   const diffMs = Date.now() - new Date(iso).getTime();
   const mins = Math.floor(diffMs / 60000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins}m ago`;
+  if (mins < 1) {
+    if (locale === "pt-PT") return "agora mesmo";
+    if (locale === "fr-FR") return "à l'instant";
+    if (locale === "es-ES") return "ahora mismo";
+    return "just now";
+  }
+  if (mins < 60) {
+    if (locale === "pt-PT") return `há ${mins} min`;
+    if (locale === "fr-FR") return `il y a ${mins} min`;
+    if (locale === "es-ES") return `hace ${mins} min`;
+    return `${mins}m ago`;
+  }
   const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h ago`;
+  if (hours < 24) {
+    if (locale === "pt-PT") return `há ${hours} h`;
+    if (locale === "fr-FR") return `il y a ${hours} h`;
+    if (locale === "es-ES") return `hace ${hours} h`;
+    return `${hours}h ago`;
+  }
   const days = Math.floor(hours / 24);
-  if (days < 7) return `${days}d ago`;
-  return new Date(iso).toLocaleDateString("en-GB", {
+  if (days < 7) {
+    if (locale === "pt-PT") return `há ${days} d`;
+    if (locale === "fr-FR") return `il y a ${days} j`;
+    if (locale === "es-ES") return `hace ${days} d`;
+    return `${days}d ago`;
+  }
+  return new Date(iso).toLocaleDateString(locale, {
     day: "numeric",
     month: "short",
   });

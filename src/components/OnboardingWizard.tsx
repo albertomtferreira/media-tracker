@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { useApp } from "./AppProvider";
 import { updateUserPreferences } from "@/lib/firestore-actions";
+import { SUPPORTED_LOCALES } from "@/lib/i18n";
 import { isPushSupported, subscribeCurrentDevice } from "@/lib/push-client";
 import {
   MIN_RATING_OPTIONS,
@@ -35,7 +36,7 @@ import {
 } from "@/lib/types";
 
 export function OnboardingWizard() {
-  const { profile, onboardingOpen, closeOnboarding } = useApp();
+  const { profile, onboardingOpen, closeOnboarding, locale, setLocale, t } = useApp();
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [region, setRegion] = useState("GB");
@@ -75,7 +76,9 @@ export function OnboardingWizard() {
     if (!onboardingOpen) return;
     let cancelled = false;
     setLoadingProviders(true);
-    fetch(`/api/tmdb/providers?region=${encodeURIComponent(region)}`)
+    fetch(
+      `/api/tmdb/providers?region=${encodeURIComponent(region)}&lang=${encodeURIComponent(locale)}`
+    )
       .then((r) => (r.ok ? r.json() : null))
       .then((data: { providers?: TmdbProvider[] } | null) => {
         if (!cancelled && data?.providers) {
@@ -89,7 +92,7 @@ export function OnboardingWizard() {
     return () => {
       cancelled = true;
     };
-  }, [onboardingOpen, region]);
+  }, [onboardingOpen, region, locale]);
 
   if (!onboardingOpen || !profile) {
     return null;
@@ -154,6 +157,7 @@ export function OnboardingWizard() {
     try {
       await updateUserPreferences(profile.uid, {
         region,
+        language: locale,
         streamingServiceIds: selectedServices,
         mediaPrefs,
         activityPrivacy,
@@ -184,28 +188,28 @@ export function OnboardingWizard() {
       className="modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="Personalize your ReelCircle experience"
+      aria-label={t("home.personalizeTitle")}
     >
       <div className="modal-card onboarding-modal">
         <div className="row-between">
           <div>
             <div className="onboarding-step-label">
-              <Sparkles size={13} /> Step {step} of 3
+              <Sparkles size={13} /> {t("onboarding.stepOf", { step })}
             </div>
             <h2 style={{ fontSize: "1.28rem", marginTop: 2 }}>
               {step === 1
-                ? "Where do you stream?"
+                ? t("onboarding.step1Title")
                 : step === 2
-                ? "What do you love watching?"
-                : "Circle Activity & Alerts"}
+                ? t("onboarding.step2Title")
+                : t("onboarding.step3Title")}
             </h2>
           </div>
           <button
             type="button"
             className="icon-btn"
             onClick={() => void handleSkip()}
-            aria-label="Skip setup"
-            title="Skip for now"
+            aria-label={t("common.skip")}
+            title={t("common.skip")}
           >
             <X size={16} />
           </button>
@@ -218,16 +222,35 @@ export function OnboardingWizard() {
         {step === 1 && (
           <div className="stack-md">
             <p className="muted" style={{ margin: 0, fontSize: "0.88rem" }}>
-              Choose your country and subscriptions so we can highlight what&apos;s streaming for
-              you and alert you when titles from your watchlist drop on your services.
+              {t("onboarding.step1Sub")}
             </p>
+
+            <div className="stack-sm" style={{ gap: 6 }}>
+              <div
+                style={{ fontSize: "0.84rem", fontWeight: 600, display: "inline-flex", alignItems: "center", gap: 6 }}
+              >
+                <Globe size={14} /> {t("circle.languageTitle")}
+              </div>
+              <div className="row-wrap" style={{ gap: 8 }}>
+                {SUPPORTED_LOCALES.map((loc) => (
+                  <button
+                    key={loc.code}
+                    type="button"
+                    className={`taste-chip ${locale === loc.code ? "active" : ""}`}
+                    onClick={() => setLocale(loc.code)}
+                  >
+                    {locale === loc.code && <Check size={12} />} {loc.nativeLabel}
+                  </button>
+                ))}
+              </div>
+            </div>
 
             <div className="stack-sm" style={{ gap: 6 }}>
               <label
                 htmlFor="onboarding-region"
                 style={{ fontSize: "0.84rem", fontWeight: 600, display: "inline-flex", alignItems: "center", gap: 6 }}
               >
-                <Globe size={14} /> Streaming Country
+                <Globe size={14} /> {t("circle.regionTitle")}
               </label>
               <select
                 id="onboarding-region"
@@ -487,7 +510,7 @@ export function OnboardingWizard() {
                 className="btn btn-ghost btn-sm"
                 onClick={() => setStep((s) => (s === 3 ? 2 : 1))}
               >
-                <ArrowLeft size={14} /> Back
+                <ArrowLeft size={14} /> {t("common.back")}
               </button>
             ) : (
               <button
@@ -496,7 +519,7 @@ export function OnboardingWizard() {
                 disabled={saving}
                 onClick={() => void handleSkip()}
               >
-                Skip for now
+                {t("common.skip")}
               </button>
             )}
           </div>
@@ -509,7 +532,7 @@ export function OnboardingWizard() {
                 className="btn btn-primary btn-sm"
                 onClick={() => setStep((s) => (s === 1 ? 2 : 3))}
               >
-                Next <ArrowRight size={14} />
+                {t("common.next")} <ArrowRight size={14} />
               </button>
             ) : (
               <button
@@ -519,7 +542,7 @@ export function OnboardingWizard() {
                 disabled={saving}
                 onClick={() => void handleFinish()}
               >
-                <Check size={14} /> {saving ? "Saving..." : "Finish Setup"}
+                <Check size={14} /> {saving ? t("onboarding.saving") : t("onboarding.finish")}
               </button>
             )}
           </div>

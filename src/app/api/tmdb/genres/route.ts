@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server";
+import { normalizeLocale } from "@/lib/i18n";
 import { getTmdbGenres, TmdbConfigError } from "@/lib/tmdb";
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    const genres = await getTmdbGenres();
+    const { searchParams } = new URL(request.url);
+    const language = normalizeLocale(searchParams.get("lang"));
+    const genres = await getTmdbGenres(language);
     return NextResponse.json(genres);
   } catch (err) {
     if (err instanceof TmdbConfigError) {

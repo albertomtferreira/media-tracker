@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
+import { normalizeLocale } from "@/lib/i18n";
 import { getTmdbSeasonEpisodes, TmdbConfigError } from "@/lib/tmdb";
 
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string; season: string }> }
 ) {
   try {
@@ -12,8 +13,10 @@ export async function GET(
     if (!Number.isFinite(tvId) || tvId <= 0 || !Number.isFinite(seasonNumber) || seasonNumber < 0) {
       return NextResponse.json({ error: "Invalid TV ID or season number" }, { status: 400 });
     }
+    const { searchParams } = new URL(request.url);
+    const language = normalizeLocale(searchParams.get("lang"));
 
-    const episodes = await getTmdbSeasonEpisodes(tvId, seasonNumber);
+    const episodes = await getTmdbSeasonEpisodes(tvId, seasonNumber, language);
     return NextResponse.json({ episodes });
   } catch (err) {
     if (err instanceof TmdbConfigError) {

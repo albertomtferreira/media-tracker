@@ -36,13 +36,19 @@ function googleCalendarUrl(ev: CalendarEventItem): string {
   return `https://calendar.google.com/calendar/render?${params.toString()}`;
 }
 
-function formatDateHeading(iso: string, today: string): string {
-  if (iso === today) return "Today";
+function formatDateHeading(
+  iso: string,
+  today: string,
+  locale: string,
+  todayLabel: string,
+  tomorrowLabel: string
+): string {
+  if (iso === today) return todayLabel;
   const t = new Date(`${today}T00:00:00Z`);
   t.setUTCDate(t.getUTCDate() + 1);
-  if (iso === t.toISOString().slice(0, 10)) return "Tomorrow";
+  if (iso === t.toISOString().slice(0, 10)) return tomorrowLabel;
   const d = new Date(`${iso}T00:00:00Z`);
-  return d.toLocaleDateString("en-GB", {
+  return d.toLocaleDateString(locale, {
     weekday: "short",
     day: "numeric",
     month: "short",
@@ -60,6 +66,8 @@ export default function CalendarPage() {
     followedPeople,
     openSignInModal,
     getIdToken,
+    locale,
+    t,
   } = useApp();
 
   const [events, setEvents] = useState<CalendarEventItem[]>([]);
@@ -202,7 +210,12 @@ export default function CalendarPage() {
 
   const monthLabel = new Date(
     Date.UTC(monthCursor.year, monthCursor.month, 1)
-  ).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+  ).toLocaleDateString(locale, { month: "long", year: "numeric", timeZone: "UTC" });
+
+  const weekdayLabels = useMemo(() => {
+    const fmt = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" });
+    return [1, 2, 3, 4, 5, 6, 7].map((day) => fmt.format(new Date(Date.UTC(2024, 0, day))));
+  }, [locale]);
 
   const handleExportIcs = async () => {
     setExporting(true);
@@ -238,13 +251,10 @@ export default function CalendarPage() {
     return (
       <div className="empty-state">
         <CalendarIcon size={32} className="muted" />
-        <h1>Upcoming Release Calendar</h1>
-        <p>
-          Sign in to track upcoming TV episodes, Want-to-Watch movie releases, and releases from
-          cast &amp; directors you follow.
-        </p>
+        <h1>{t("calendar.signInTitle")}</h1>
+        <p>{t("calendar.signInBody")}</p>
         <button type="button" className="btn btn-primary" onClick={openSignInModal}>
-          Sign in
+          {t("header.signIn")}
         </button>
       </div>
     );
@@ -255,23 +265,20 @@ export default function CalendarPage() {
       <div className="page-header">
         <div>
           <h1 style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
-            <CalendarIcon size={25} style={{ color: "var(--accent)" }} /> Release Calendar
+            <CalendarIcon size={25} style={{ color: "var(--accent)" }} /> {t("calendar.title")}
           </h1>
-          <p className="page-subtitle">
-            Upcoming episodes from shows you watch, movies on your watchlist, and projects from
-            followed cast &amp; directors.
-          </p>
+          <p className="page-subtitle">{t("calendar.subtitle")}</p>
         </div>
 
         <div className="row-wrap" style={{ gap: 8 }}>
-          <div className="pill-group" role="group" aria-label="Calendar layout">
+          <div className="pill-group" role="group" aria-label={t("calendar.title")}>
             <button
               type="button"
               className={`pill-btn ${viewMode === "agenda" ? "active" : ""}`}
               onClick={() => setViewMode("agenda")}
             >
               <List size={14} />
-              <span>Agenda</span>
+              <span>{t("calendar.agenda")}</span>
             </button>
             <button
               type="button"
@@ -279,7 +286,7 @@ export default function CalendarPage() {
               onClick={() => setViewMode("month")}
             >
               <Grid size={14} />
-              <span>Month</span>
+              <span>{t("calendar.month")}</span>
             </button>
           </div>
 
@@ -290,20 +297,30 @@ export default function CalendarPage() {
             disabled={exporting || filteredEvents.length === 0}
             onClick={() => void handleExportIcs()}
           >
-            <Download size={14} /> {exporting ? "Exporting..." : "Export .ics"}
+            <Download size={14} /> {exporting ? t("calendar.exporting") : t("calendar.exportIcs")}
           </button>
         </div>
       </div>
 
       {/* Category Filter Tabs */}
       <div className="filter-bar" style={{ marginBottom: 4 }}>
-        <div className="pill-group" role="tablist" aria-label="Filter release types">
+        <div className="pill-group" role="tablist" aria-label={t("calendar.title")}>
           {(
             [
-              ["all", "All", categoryCounts.all, null],
-              ["episode", "Episodes", categoryCounts.episode, "kind-episode"],
-              ["movie_release", "Movie Releases", categoryCounts.movie_release, "kind-movie_release"],
-              ["followed_person", "Followed Talent", categoryCounts.followed_person, "kind-followed_person"],
+              ["all", t("calendar.filterAll"), categoryCounts.all, null],
+              ["episode", t("calendar.filterEpisodes"), categoryCounts.episode, "kind-episode"],
+              [
+                "movie_release",
+                t("calendar.filterMovies"),
+                categoryCounts.movie_release,
+                "kind-movie_release",
+              ],
+              [
+                "followed_person",
+                t("calendar.filterTalent"),
+                categoryCounts.followed_person,
+                "kind-followed_person",
+              ],
             ] as const
           ).map(([key, label, count, dotClass]) => (
             <button
@@ -335,23 +352,23 @@ export default function CalendarPage() {
               type="button"
               className="btn btn-ghost btn-sm"
               onClick={() => shiftMonth(-1)}
-              aria-label="Previous month"
+              aria-label={t("common.prev")}
             >
-              <ChevronLeft size={16} /> Prev
+              <ChevronLeft size={16} /> {t("common.prev")}
             </button>
             <h2 style={{ fontSize: "1.12rem", margin: 0 }}>{monthLabel}</h2>
             <button
               type="button"
               className="btn btn-ghost btn-sm"
               onClick={() => shiftMonth(1)}
-              aria-label="Next month"
+              aria-label={t("common.next")}
             >
-              Next <ChevronRight size={16} />
+              {t("common.next")} <ChevronRight size={16} />
             </button>
           </div>
 
           <div className="calendar-month-grid">
-            {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
+            {weekdayLabels.map((d) => (
               <div key={d} className="calendar-weekday">
                 {d}
               </div>
@@ -379,7 +396,7 @@ export default function CalendarPage() {
                       ))}
                       {cell.items.length > 3 && (
                         <span className="muted" style={{ fontSize: "0.68rem" }}>
-                          +{cell.items.length - 3} more
+                          +{cell.items.length - 3}
                         </span>
                       )}
                     </div>
@@ -392,13 +409,10 @@ export default function CalendarPage() {
       ) : groupedAgenda.length === 0 ? (
         <div className="empty-state">
           <CalendarIcon size={30} className="muted" />
-          <h3>No upcoming releases in the next 6 months</h3>
-          <p>
-            Track returning TV series, add upcoming movies to your Want to Watch list, or follow
-            your favorite actors and directors to populate your calendar.
-          </p>
+          <h3>{t("calendar.emptyTitle")}</h3>
+          <p>{t("calendar.emptyBody")}</p>
           <Link href="/discover" className="btn btn-primary btn-sm">
-            Discover Titles
+            {t("nav.discover")}
           </Link>
         </div>
       ) : (
@@ -412,7 +426,13 @@ export default function CalendarPage() {
                     color: dateStr === today ? "var(--accent)" : "var(--ink)",
                   }}
                 >
-                  {formatDateHeading(dateStr, today)}
+                  {formatDateHeading(
+                    dateStr,
+                    today,
+                    locale,
+                    t("calendar.today"),
+                    t("calendar.tomorrow")
+                  )}
                 </h2>
                 <span className="muted tabular" style={{ fontSize: "0.78rem" }}>
                   {dateStr}
@@ -463,15 +483,15 @@ export default function CalendarPage() {
                           <div>
                             {ev.kind === "episode" ? (
                               <span className="status-badge tone-emerald">
-                                <Tv size={11} /> Episode
+                                <Tv size={11} /> {t("calendar.filterEpisodes")}
                               </span>
                             ) : ev.kind === "movie_release" ? (
                               <span className="status-badge tone-gold">
-                                <Film size={11} /> Movie Premiere
+                                <Film size={11} /> {t("calendar.filterMovies")}
                               </span>
                             ) : (
                               <span className="status-badge tone-amber">
-                                <UserCheck size={11} /> Followed Talent
+                                <UserCheck size={11} /> {t("calendar.filterTalent")}
                               </span>
                             )}
                           </div>
@@ -483,9 +503,9 @@ export default function CalendarPage() {
                         target="_blank"
                         rel="noopener noreferrer"
                         className="btn btn-ghost btn-sm"
-                        title="Add to Google Calendar"
+                        title={t("calendar.addToGoogle")}
                       >
-                        <ExternalLink size={13} /> Google Cal
+                        <ExternalLink size={13} /> {t("calendar.addToGoogle")}
                       </a>
                     </div>
                   );

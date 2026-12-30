@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { AuthError, getAdminDb, verifyRequestAuth } from "@/lib/firebase-admin";
+import { normalizeLocale } from "@/lib/i18n";
 import { discoverPersonalizedTmdb, isTmdbConfigured } from "@/lib/tmdb";
 import { TASTE_GENRES } from "@/lib/tracking";
 import type {
@@ -33,7 +34,9 @@ export async function POST(
       maxRuntime?: number;
       sharedServicesOnly?: boolean;
       listId?: string;
+      lang?: string;
     };
+    const language = normalizeLocale(body.lang);
 
     const db = getAdminDb();
     const circleSnap = await db.collection("circles").doc(circleId).get();
@@ -260,6 +263,7 @@ export async function POST(
             watchRegion: useProviders ? watchRegion : undefined,
             watchProviderIds: useProviders ? sharedServiceIds : undefined,
             page: 1,
+            language,
           }).catch(() => ({ results: [] }))
         )
       );

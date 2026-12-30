@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { normalizeLocale } from "@/lib/i18n";
 import { discoverTmdb, TmdbConfigError } from "@/lib/tmdb";
 import type { MediaType } from "@/lib/types";
 
@@ -14,8 +15,9 @@ export async function GET(request: Request) {
     const genre = searchParams.get("genre") || undefined;
     const year = searchParams.get("year") || undefined;
     const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10) || 1);
+    const language = normalizeLocale(searchParams.get("lang"));
 
-    const data = await discoverTmdb({ mode, type, genre, year, page });
+    const data = await discoverTmdb({ mode, type, genre, year, page, language });
     return NextResponse.json(data);
   } catch (err) {
     if (err instanceof TmdbConfigError) {

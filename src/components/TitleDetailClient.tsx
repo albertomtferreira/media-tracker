@@ -47,6 +47,7 @@ import {
   WATCH_STATUS_META,
   WATCH_STATUS_ORDER,
 } from "@/lib/tracking";
+import { getLocalizedStatusLabel } from "@/lib/i18n";
 import type {
   ActivityAction,
   MediaEntry,
@@ -70,6 +71,8 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
     sharedLists,
     openSignInModal,
     getIdToken,
+    locale,
+    t,
   } = useApp();
 
   const [detail, setDetail] = useState<TmdbTitleDetail | null>(null);
@@ -105,12 +108,13 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
     }
   }, [profile?.region]);
 
-  // Load TMDB title detail
+  // Load TMDB title detail in active locale
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
     setErrorMsg(null);
-    fetch(`/api/tmdb/title/${mediaType}/${tmdbId}`)
+    setEpisodesBySeason({});
+    fetch(`/api/tmdb/title/${mediaType}/${tmdbId}?lang=${encodeURIComponent(locale)}`)
       .then(async (res) => {
         const data = await res.json();
         if (!res.ok) {
@@ -138,7 +142,7 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
     return () => {
       cancelled = true;
     };
-  }, [mediaType, tmdbId]);
+  }, [mediaType, tmdbId, locale]);
 
   // Fetch season episodes for selected TV season & preload regular seasons for accurate Up Next math
   const fetchSeason = useCallback(
@@ -146,7 +150,9 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
       if (episodesBySeason[seasonNumber]) {
         return episodesBySeason[seasonNumber];
       }
-      const res = await fetch(`/api/tmdb/title/tv/${tmdbId}/season/${seasonNumber}`);
+      const res = await fetch(
+        `/api/tmdb/title/tv/${tmdbId}/season/${seasonNumber}?lang=${encodeURIComponent(locale)}`
+      );
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || "Could not load episodes");
@@ -155,7 +161,7 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
       setEpisodesBySeason((prev) => ({ ...prev, [seasonNumber]: eps }));
       return eps;
     },
-    [episodesBySeason, tmdbId]
+    [episodesBySeason, tmdbId, locale]
   );
 
   useEffect(() => {
@@ -1168,7 +1174,7 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
                   className="btn btn-primary"
                   disabled={saving}
                 >
-                  {saving ? "Saving..." : firebaseUser ? "Save Log" : "Sign in to Save"}
+                  {saving ? t("common.saving") : firebaseUser ? t("title.saveEntry") : t("header.signIn")}
                 </button>
                 {saveFeedback && (
                   <span style={{ fontSize: "0.82rem", color: "var(--emerald)" }}>
@@ -1182,19 +1188,19 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
           {/* Friends Activity & Reviews on this Title */}
           <section className="surface-card stack-sm">
             <h2 style={{ fontSize: "1.1rem", display: "inline-flex", alignItems: "center", gap: 8 }}>
-              <Users size={17} /> {activeCircle ? `In "${activeCircle.name}"` : "In Your Circle"}
+              <Users size={17} /> {activeCircle ? `${activeCircle.name}` : t("title.circleActivity")}
             </h2>
             {!profile ? (
               <p className="muted" style={{ margin: 0, fontSize: "0.88rem" }}>
-                Sign in to see how your friends rated and reviewed this title.
+                {t("header.signIn")}
               </p>
             ) : !activeCircle ? (
               <p className="muted" style={{ margin: 0, fontSize: "0.88rem" }}>
-                Join or create a circle to compare ratings and reviews with friends.
+                {t("home.noCircleBody")}
               </p>
             ) : circleEntries.length === 0 ? (
               <p className="muted" style={{ margin: 0, fontSize: "0.88rem" }}>
-                No one else in &ldquo;{activeCircle.name}&rdquo; has logged this title yet.
+                {t("title.noCircleTracking")}
               </p>
             ) : (
               <div className="stack-sm">
@@ -1225,7 +1231,7 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
                           <span>{entry.ownerName}</span>
                         </div>
                         <span className={`status-badge tone-${meta.tone}`}>
-                          {meta.shortLabel}
+                          {getLocalizedStatusLabel(locale, entry.status, true)}
                         </span>
                       </div>
 
@@ -1247,11 +1253,11 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
                             </span>
                           )}
                         {entry.watchedAt && (
-                          <span className="muted">Watched {entry.watchedAt}</span>
+                          <span className="muted">{entry.watchedAt}</span>
                         )}
                         {entry.isSpoiler && !shouldBlurSpoiler && (
                           <span className="status-badge tone-crimson" style={{ fontSize: "0.7rem" }}>
-                            Spoiler
+                            {t("title.spoilerBadge")}
                           </span>
                         )}
                       </div>
@@ -1272,7 +1278,7 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
                                 }))
                               }
                             >
-                              <Eye size={13} /> Contains spoilers — Click to reveal
+                              <Eye size={13} /> {t("title.spoilerHidden")}
                             </button>
                           </div>
                         ) : (

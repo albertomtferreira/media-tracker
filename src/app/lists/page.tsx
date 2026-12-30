@@ -15,7 +15,8 @@ export default function SharedListsPage() {
     activeCircle,
     circleMembers,
     sharedLists,
-    signInWithGoogle,
+    openSignInModal,
+    t,
   } = useApp();
 
   const [showCreate, setShowCreate] = useState(false);
@@ -69,14 +70,14 @@ export default function SharedListsPage() {
     return (
       <div className="empty-state">
         <ListChecks size={30} className="muted" />
-        <h1>Shared Watchlists</h1>
-        <p>Sign in with Google to build collaborative watchlists with friends and family.</p>
+        <h1>{t("lists.title")}</h1>
+        <p>{t("lists.subtitle")}</p>
         <button
           type="button"
           className="btn btn-primary"
-          onClick={() => void signInWithGoogle()}
+          onClick={openSignInModal}
         >
-          Sign in with Google
+          {t("header.signIn")}
         </button>
       </div>
     );
@@ -86,10 +87,8 @@ export default function SharedListsPage() {
     <div className="stack-md">
       <div className="page-header">
         <div>
-          <h1>Shared Watchlists</h1>
-          <p className="page-subtitle">
-            Collaborative movie &amp; series queues — scoped strictly to members of each circle.
-          </p>
+          <h1>{t("lists.title")}</h1>
+          <p className="page-subtitle">{t("lists.subtitle")}</p>
         </div>
         <button
           type="button"
@@ -98,7 +97,7 @@ export default function SharedListsPage() {
           disabled={!activeCircle}
           onClick={() => setShowCreate(true)}
         >
-          <Plus size={16} /> New Shared List
+          <Plus size={16} /> {t("lists.newList")}
         </button>
       </div>
 
@@ -121,7 +120,7 @@ export default function SharedListsPage() {
               className={`pill-btn ${scopeFilter === "all" ? "active" : ""}`}
               onClick={() => setScopeFilter("all")}
             >
-              <span>All My Circles</span>
+              <span>{t("lists.allCircles")}</span>
               <span className="pill-count tabular">{sharedLists.length}</span>
             </button>
           </div>

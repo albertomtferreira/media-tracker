@@ -1,4 +1,5 @@
 import type {
+  AppLocale,
   MediaType,
   TmdbCastMember,
   TmdbCrewMember,
@@ -12,6 +13,7 @@ import type {
   TmdbSeasonSummary,
   TmdbTitleDetail,
 } from "./types";
+import { DEFAULT_LOCALE } from "./i18n";
 
 const TMDB_BASE = "https://api.themoviedb.org/3";
 
@@ -68,7 +70,7 @@ async function tmdbFetch<T>(
   if (apiKeyParam) {
     url.searchParams.set("api_key", apiKeyParam);
   }
-  url.searchParams.set("language", "en-US");
+  url.searchParams.set("language", DEFAULT_LOCALE);
   for (const [k, v] of Object.entries(params)) {
     if (v !== undefined && v !== "") {
       url.searchParams.set(k, String(v));
@@ -140,7 +142,8 @@ function normalizeSummary(
 export async function searchTmdb(
   query: string,
   page = 1,
-  type: "all" | MediaType = "all"
+  type: "all" | MediaType = "all",
+  language: AppLocale = DEFAULT_LOCALE
 ): Promise<{
   results: TmdbMediaSummary[];
   people: TmdbPersonSummary[];
@@ -160,7 +163,7 @@ export async function searchTmdb(
     page: number;
     total_pages: number;
     total_results: number;
-  }>(endpoint, { query, page, include_adult: "false" });
+  }>(endpoint, { query, page, include_adult: "false", language });
 
   const rawList = data.results || [];
   const results = rawList
@@ -199,8 +202,10 @@ export async function discoverTmdb(opts: {
   genre?: string;
   year?: string;
   page?: number;
+  language?: AppLocale;
 }): Promise<{ results: TmdbMediaSummary[]; page: number; totalPages: number }> {
   const page = opts.page || 1;
+  const language = opts.language || DEFAULT_LOCALE;
 
   if (opts.mode === "trending" && !opts.genre && !opts.year) {
     const path = `/trending/${opts.type}/week`;
@@ -208,7 +213,7 @@ export async function discoverTmdb(opts: {
       results: RawTmdbResult[];
       page: number;
       total_pages: number;
-    }>(path, { page });
+    }>(path, { page, language });
 
     return {
       results: (data.results || [])
@@ -227,6 +232,7 @@ export async function discoverTmdb(opts: {
 
   const params: Record<string, string | number | undefined> = {
     page,
+    language,
     include_adult: "false",
     sort_by: "popularity.desc",
     with_genres: opts.genre,
@@ -263,10 +269,12 @@ export async function discoverPersonalizedTmdb(opts: {
   watchRegion?: string;
   watchProviderIds?: number[];
   page?: number;
+  language?: AppLocale;
 }): Promise<{ results: TmdbMediaSummary[]; page: number; totalPages: number }> {
   const page = opts.page || 1;
   const params: Record<string, string | number | undefined> = {
     page,
+    language: opts.language || DEFAULT_LOCALE,
     include_adult: "false",
     sort_by: "popularity.desc",
     "vote_count.gte": opts.minRating && opts.minRating > 0 ? 80 : 25,
@@ -309,10 +317,12 @@ export async function discoverPersonalizedTmdb(opts: {
   };
 }
 
-export async function getTmdbGenres(): Promise<{ movie: TmdbGenre[]; tv: TmdbGenre[] }> {
+export async function getTmdbGenres(
+  language: AppLocale = DEFAULT_LOCALE
+): Promise<{ movie: TmdbGenre[]; tv: TmdbGenre[] }> {
   const [movieRes, tvRes] = await Promise.all([
-    tmdbFetch<{ genres: TmdbGenre[] }>("/genre/movie/list", {}, 60 * 60 * 1000),
-    tmdbFetch<{ genres: TmdbGenre[] }>("/genre/tv/list", {}, 60 * 60 * 1000),
+    tmdbFetch<{ genres: TmdbGenre[] }>("/genre/movie/list", { language }, 60 * 60 * 1000),
+    tmdbFetch<{ genres: TmdbGenre[] }>("/genre/tv/list", { language }, 60 * 60 * 1000),
   ]);
   return {
     movie: movieRes.genres || [],
@@ -320,9 +330,10 @@ export async function getTmdbGenres(): Promise<{ movie: TmdbGenre[]; tv: TmdbGen
   };
 }
 
-export async function getTmdbWatchProviders(region: string): Promise<
-  { providerId: number; providerName: string; logoPath: string }[]
-> {
+export async function getTmdbWatchProviders(
+  region: string,
+  language: AppLocale = DEFAULT_LOCALE
+): Promise<{ providerId: number; providerName: string; logoPath: string }[]> {
   const cleanRegion = /^[A-Z]{2}$/.test(region.toUpperCase())
     ? region.toUpperCase()
     : "GB";
@@ -336,12 +347,12 @@ export async function getTmdbWatchProviders(region: string): Promise<
   const [movieRes, tvRes] = await Promise.all([
     tmdbFetch<{ results?: RawWatchProvider[] }>(
       "/watch/providers/movie",
-      { watch_region: cleanRegion },
+      { watch_region: cleanRegion, language },
       6 * 60 * 60 * 1000
     ),
     tmdbFetch<{ results?: RawWatchProvider[] }>(
       "/watch/providers/tv",
-      { watch_region: cleanRegion },
+      { watch_region: cleanRegion, language },
       6 * 60 * 60 * 1000
     ),
   ]);
@@ -392,8 +403,10 @@ interface RawRegionProviderBlock {
 
 export async function getTmdbTitleDetail(
   type: MediaType,
-  id: number
+  id: number,
+  language: AppLocale = DEFAULT_LOCALE
 ): Promise<TmdbTitleDetail> {
+  const langPrefix = language.slice(0, 2);
   const raw = await tmdbFetch<{
     id: number;
     title?: string;
@@ -445,14 +458,34 @@ export async function getTmdbTitleDetail(
       results?: Record<string, RawRegionProviderBlock>;
     };
     videos?: {
-      results?: { key: string; site: string; type: string; official?: boolean }[];
+      results?: { key: string; site: string; type: string; official?: boolean; iso_639_1?: string }[];
     };
     recommendations?: {
       results?: RawTmdbResult[];
     };
   }>(`/${type}/${id}`, {
+    language,
     append_to_response: "credits,watch/providers,videos,recommendations",
+    include_video_language: langPrefix === "en" ? "en" : `${langPrefix},en`,
   }, 15 * 60 * 1000);
+
+  let overview = raw.overview || "";
+  let tagline = raw.tagline || "";
+
+  // Fall back to en-GB for empty overview/tagline when a localized translation is missing on TMDB
+  if (language !== DEFAULT_LOCALE && (!overview || !tagline)) {
+    try {
+      const enFallback = await tmdbFetch<{ overview?: string; tagline?: string }>(
+        `/${type}/${id}`,
+        { language: DEFAULT_LOCALE },
+        30 * 60 * 1000
+      );
+      if (!overview && enFallback.overview) overview = enFallback.overview;
+      if (!tagline && enFallback.tagline) tagline = enFallback.tagline;
+    } catch {
+      // keep localized response if fallback fetch fails
+    }
+  }
 
   const releaseDate = (type === "movie" ? raw.release_date : raw.first_air_date) || "";
   const runtimeMinutes =
@@ -577,6 +610,7 @@ export async function getTmdbTitleDetail(
 
   const videos = raw.videos?.results || [];
   const trailer =
+    videos.find((v) => v.site === "YouTube" && v.type === "Trailer" && v.official && v.iso_639_1 === langPrefix) ||
     videos.find((v) => v.site === "YouTube" && v.type === "Trailer" && v.official) ||
     videos.find((v) => v.site === "YouTube" && v.type === "Trailer") ||
     videos.find((v) => v.site === "YouTube");
@@ -590,8 +624,8 @@ export async function getTmdbTitleDetail(
     tmdbId: raw.id,
     mediaType: type,
     title: (type === "movie" ? raw.title : raw.name) || "Untitled",
-    tagline: raw.tagline || "",
-    overview: raw.overview || "",
+    tagline,
+    overview,
     posterPath: raw.poster_path || null,
     backdropPath: raw.backdrop_path || null,
     releaseDate,
@@ -612,7 +646,10 @@ export async function getTmdbTitleDetail(
   };
 }
 
-export async function getTmdbPersonDetail(personId: number): Promise<TmdbPersonDetail> {
+export async function getTmdbPersonDetail(
+  personId: number,
+  language: AppLocale = DEFAULT_LOCALE
+): Promise<TmdbPersonDetail> {
   interface RawCreditItem {
     id: number;
     media_type?: string;
@@ -647,7 +684,21 @@ export async function getTmdbPersonDetail(personId: number): Promise<TmdbPersonD
       cast?: RawCreditItem[];
       crew?: RawCreditItem[];
     };
-  }>(`/person/${personId}`, { append_to_response: "combined_credits" }, 15 * 60 * 1000);
+  }>(`/person/${personId}`, { language, append_to_response: "combined_credits" }, 15 * 60 * 1000);
+
+  let biography = raw.biography || "";
+  if (language !== DEFAULT_LOCALE && !biography) {
+    try {
+      const enFallback = await tmdbFetch<{ biography?: string }>(
+        `/person/${personId}`,
+        { language: DEFAULT_LOCALE },
+        30 * 60 * 1000
+      );
+      if (enFallback.biography) biography = enFallback.biography;
+    } catch {
+      // keep localized response
+    }
+  }
 
   const castMap = new Map<string, TmdbPersonCredit>();
   for (const item of raw.combined_credits?.cast || []) {
@@ -715,7 +766,7 @@ export async function getTmdbPersonDetail(personId: number): Promise<TmdbPersonD
   return {
     id: raw.id,
     name: raw.name || "Unknown",
-    biography: raw.biography || "",
+    biography,
     birthday: raw.birthday || null,
     deathday: raw.deathday || null,
     placeOfBirth: raw.place_of_birth || null,
@@ -730,23 +781,28 @@ export async function getTmdbPersonDetail(personId: number): Promise<TmdbPersonD
 
 export async function getTmdbSeasonEpisodes(
   tvId: number,
-  seasonNumber: number
+  seasonNumber: number,
+  language: AppLocale = DEFAULT_LOCALE
 ): Promise<TmdbEpisode[]> {
-  const raw = await tmdbFetch<{
-    episodes?: {
-      id: number;
-      season_number: number;
-      episode_number: number;
-      name: string;
-      overview: string;
-      air_date: string | null;
-      runtime: number | null;
-      still_path: string | null;
-      vote_average: number;
-    }[];
-  }>(`/tv/${tvId}/season/${seasonNumber}`, {}, 15 * 60 * 1000);
+  interface RawSeasonEp {
+    id: number;
+    season_number: number;
+    episode_number: number;
+    name: string;
+    overview: string;
+    air_date: string | null;
+    runtime: number | null;
+    still_path: string | null;
+    vote_average: number;
+  }
 
-  return (raw.episodes || []).map((ep) => ({
+  const raw = await tmdbFetch<{ episodes?: RawSeasonEp[] }>(
+    `/tv/${tvId}/season/${seasonNumber}`,
+    { language },
+    15 * 60 * 1000
+  );
+
+  const episodes = (raw.episodes || []).map((ep) => ({
     id: ep.id,
     seasonNumber: ep.season_number,
     episodeNumber: ep.episode_number,
@@ -757,4 +813,34 @@ export async function getTmdbSeasonEpisodes(
     stillPath: ep.still_path || null,
     voteAverage: Number((ep.vote_average || 0).toFixed(1)),
   }));
+
+  // Fill empty episode overviews from en-GB when localized descriptions are missing
+  if (language !== DEFAULT_LOCALE && episodes.some((ep) => !ep.overview)) {
+    try {
+      const enRaw = await tmdbFetch<{ episodes?: RawSeasonEp[] }>(
+        `/tv/${tvId}/season/${seasonNumber}`,
+        { language: DEFAULT_LOCALE },
+        30 * 60 * 1000
+      );
+      const enMap = new Map<number, RawSeasonEp>();
+      for (const ep of enRaw.episodes || []) {
+        enMap.set(ep.episode_number, ep);
+      }
+      for (const ep of episodes) {
+        const fallback = enMap.get(ep.episodeNumber);
+        if (!fallback) continue;
+        if (!ep.overview && fallback.overview) ep.overview = fallback.overview;
+        if (
+          (!ep.name || /^Epis[óo]dio\s+\d+$|^Episode\s+\d+$|^Épisode\s+\d+$/i.test(ep.name)) &&
+          fallback.name
+        ) {
+          ep.name = fallback.name;
+        }
+      }
+    } catch {
+      // keep localized episodes
+    }
+  }
+
+  return episodes;
 }

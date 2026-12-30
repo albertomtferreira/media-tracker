@@ -14,6 +14,7 @@ export function SignInModal() {
     sendEmailSignInLink,
     completeEmailSignInLink,
     signInError,
+    t,
   } = useApp();
 
   const [email, setEmail] = useState("");
@@ -69,7 +70,7 @@ export function SignInModal() {
       className="modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="Sign in to ReelCircle"
+      aria-label={t("auth.welcomeTitle")}
     >
       <div className="modal-card" style={{ maxWidth: 440 }}>
         <div className="row-between">
@@ -77,9 +78,9 @@ export function SignInModal() {
             <Sparkles size={18} style={{ color: "var(--accent)" }} />
             {pendingEmailLinkConfirmation
               ? emailLinkMode === "link"
-                ? "Confirm Email to Link"
-                : "Confirm Your Email"
-              : "Sign in to ReelCircle"}
+                ? t("auth.confirmEmailTitle")
+                : t("auth.confirmEmailTitle")
+              : t("auth.welcomeTitle")}
           </h2>
           <button
             type="button"
@@ -89,7 +90,7 @@ export function SignInModal() {
               setLocalError(null);
               closeSignInModal();
             }}
-            aria-label="Close sign-in modal"
+            aria-label={t("common.close")}
           >
             <X size={16} />
           </button>
@@ -98,14 +99,13 @@ export function SignInModal() {
         {pendingEmailLinkConfirmation ? (
           <form onSubmit={handleConfirmEmail} className="stack-md">
             <p className="muted" style={{ margin: 0, fontSize: "0.88rem" }}>
-              You opened this magic sign-in link on a new browser or device. Enter the email
-              address you requested the link for to finish signing in.
+              {t("auth.confirmEmailHint")}
             </p>
             <input
               id="confirm-email-link-input"
               type="email"
               className="input"
-              placeholder="you@example.com"
+              placeholder={t("auth.emailPlaceholder")}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -121,7 +121,7 @@ export function SignInModal() {
               className="btn btn-primary"
               disabled={sending || !email.trim()}
             >
-              {sending ? "Verifying..." : "Complete Sign-In"}
+              {sending ? t("common.loading") : t("auth.completeSignIn")}
             </button>
           </form>
         ) : sentTo ? (
@@ -141,10 +141,9 @@ export function SignInModal() {
               <CheckCircle2 size={24} />
             </div>
             <div className="stack-sm" style={{ gap: 6 }}>
-              <h3 style={{ margin: 0 }}>Check your inbox</h3>
+              <h3 style={{ margin: 0 }}>{sentTo}</h3>
               <p className="muted" style={{ margin: 0, fontSize: "0.88rem" }}>
-                We sent a one-click passwordless sign-in link to <strong>{sentTo}</strong>. Click
-                the link in your email to sign in automatically.
+                {t("auth.linkSent")}
               </p>
             </div>
             <div className="row-wrap" style={{ justifyContent: "center" }}>
@@ -156,15 +155,14 @@ export function SignInModal() {
                   setLocalError(null);
                 }}
               >
-                Use a different email
+                {t("common.back")}
               </button>
             </div>
           </div>
         ) : (
           <div className="stack-md">
             <p className="muted" style={{ margin: 0, fontSize: "0.88rem" }}>
-              Sign in with Google or use a passwordless magic link with any email address
-              (iCloud, Outlook, Yahoo, Proton, or work email).
+              {t("auth.welcomeSubtitle")}
             </p>
 
             <button
@@ -174,22 +172,19 @@ export function SignInModal() {
               style={{ width: "100%" }}
               onClick={() => void handleGoogle()}
             >
-              Continue with Google
+              {t("auth.continueGoogle")}
             </button>
 
             <div className="auth-divider">
-              <span>or sign in without a password</span>
+              <span>{t("auth.orEmail")}</span>
             </div>
 
             <form onSubmit={handleSendLink} className="stack-sm">
-              <label htmlFor="magic-email-input" style={{ fontSize: "0.83rem", fontWeight: 600 }}>
-                Email Address
-              </label>
               <input
                 id="magic-email-input"
                 type="email"
                 className="input"
-                placeholder="you@example.com"
+                placeholder={t("auth.emailPlaceholder")}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
@@ -202,7 +197,7 @@ export function SignInModal() {
                 disabled={sending || !email.trim()}
               >
                 <Mail size={15} />
-                {sending ? "Sending link..." : "Send Magic Sign-In Link"}
+                {sending ? t("auth.sending") : t("auth.sendLink")}
               </button>
             </form>
 

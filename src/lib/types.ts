@@ -94,12 +94,15 @@ export interface Circle {
   updatedAt: string;
 }
 
+export type AppLocale = "en-GB" | "pt-PT" | "fr-FR" | "es-ES";
+
 export interface UserProfile {
   uid: string;
   displayName: string;
   photoURL?: string;
   role: UserRole;
   region: string;
+  language?: AppLocale;
   circleIds?: string[];
   streamingServiceIds?: number[];
   notificationPrefs?: NotificationPrefs;

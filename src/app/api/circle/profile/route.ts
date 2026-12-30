@@ -110,6 +110,7 @@ export async function PATCH(request: Request) {
     const body = (await request.json().catch(() => ({}))) as {
       displayName?: string;
       region?: string;
+      language?: string;
       streamingServiceIds?: number[];
       notificationPrefs?: NotificationPrefs;
       mediaPrefs?: MediaPreferences;
@@ -145,6 +146,13 @@ export async function PATCH(request: Request) {
       if (/^[A-Z]{2}$/.test(normalized)) {
         userUpdates.region = normalized;
         nextRegion = normalized;
+      }
+    }
+
+    if (typeof body.language === "string") {
+      const trimmedLang = body.language.trim();
+      if (["en-GB", "pt-PT", "fr-FR", "es-ES"].includes(trimmedLang)) {
+        userUpdates.language = trimmedLang;
       }
     }
 

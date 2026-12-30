@@ -27,7 +27,7 @@ type BrowseMode = "for_you" | "trending" | "popular";
 function DiscoverContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { firebaseUser, profile, myEntries, openOnboarding, getIdToken } = useApp();
+  const { firebaseUser, profile, myEntries, openOnboarding, getIdToken, locale, t } = useApp();
 
   const initialQuery = searchParams.get("q") || "";
   const initialModeParam = searchParams.get("mode");
@@ -77,13 +77,13 @@ function DiscoverContent() {
   }, [queryText]);
 
   useEffect(() => {
-    fetch("/api/tmdb/genres")
+    fetch(`/api/tmdb/genres?lang=${encodeURIComponent(locale)}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (data?.movie && data?.tv) setGenres(data);
       })
       .catch(() => {});
-  }, []);
+  }, [locale]);
 
   useEffect(() => {
     let cancelled = false;
@@ -96,7 +96,7 @@ function DiscoverContent() {
           const token = await getIdToken();
           if (!token) throw new Error("Sign in to view personalized recommendations.");
           const res = await fetch(
-            `/api/tmdb/for-you?page=${page}&onMyServices=${onMyServices ? "true" : "false"}&type=${mediaFilter}`,
+            `/api/tmdb/for-you?page=${page}&onMyServices=${onMyServices ? "true" : "false"}&type=${mediaFilter}&lang=${encodeURIComponent(locale)}`,
             { headers: { Authorization: `Bearer ${token}` } }
           );
           const data = (await res.json()) as {
@@ -115,10 +115,10 @@ function DiscoverContent() {
 
         const effectiveMode = mode === "for_you" ? "trending" : mode;
         const url = debouncedQuery
-          ? `/api/tmdb/search?q=${encodeURIComponent(debouncedQuery)}&type=${mediaFilter}&page=${page}`
+          ? `/api/tmdb/search?q=${encodeURIComponent(debouncedQuery)}&type=${mediaFilter}&page=${page}&lang=${encodeURIComponent(locale)}`
           : `/api/tmdb/discover?mode=${genreId || year ? "discover" : effectiveMode}&type=${
               (genreId || year) && mediaFilter === "all" ? "movie" : mediaFilter
-            }&genre=${encodeURIComponent(genreId)}&year=${encodeURIComponent(year)}&page=${page}`;
+            }&genre=${encodeURIComponent(genreId)}&year=${encodeURIComponent(year)}&page=${page}&lang=${encodeURIComponent(locale)}`;
 
         const res = await fetch(url);
         const data = (await res.json()) as {
@@ -157,6 +157,7 @@ function DiscoverContent() {
     genreId,
     year,
     page,
+    locale,
     firebaseUser,
     profile?.uid,
     JSON.stringify(profile?.mediaPrefs || {}),
@@ -180,11 +181,8 @@ function DiscoverContent() {
     <div>
       <div className="page-header">
         <div>
-          <h1>Discover &amp; Search</h1>
-          <p className="page-subtitle">
-            Search movies, TV series, cast, and directors — or browse your personalized{" "}
-            <strong>For You</strong> feed tailored to your genres and subscriptions.
-          </p>
+          <h1>{t("discover.title")}</h1>
+          <p className="page-subtitle">{t("discover.subtitle")}</p>
         </div>
       </div>
 
@@ -207,23 +205,27 @@ function DiscoverContent() {
               }}
               inputClassName="input"
               inputStyle={{ width: "100%", paddingLeft: 38, height: 42 }}
-              placeholder="Search movies, TV shows, actors, or directors (e.g., Severance, Nolan, Dune)..."
+              placeholder={t("discover.searchPlaceholder")}
             />
           </div>
 
           <div className="pill-group" role="group" aria-label="Media type">
-            {(["all", "movie", "tv"] as const).map((t) => (
+            {(["all", "movie", "tv"] as const).map((mt) => (
               <button
-                key={t}
+                key={mt}
                 type="button"
-                className={`pill-btn ${mediaFilter === t ? "active" : ""}`}
+                className={`pill-btn ${mediaFilter === mt ? "active" : ""}`}
                 onClick={() => {
-                  setMediaFilter(t);
+                  setMediaFilter(mt);
                   setGenreId("");
                   setPage(1);
                 }}
               >
-                {t === "all" ? "All" : t === "movie" ? "Movies" : "TV Series"}
+                {mt === "all"
+                  ? t("common.all")
+                  : mt === "movie"
+                  ? t("common.movies")
+                  : t("common.series")}
               </button>
             ))}
           </div>
@@ -245,8 +247,8 @@ function DiscoverContent() {
                     setPage(1);
                   }}
                 >
-                  <Sparkles size={13} style={{ marginRight: 4, verticalAlign: "-2px" }} />
-                  For You
+                  <Sparkles size={13} />
+                  <span>{t("discover.forYou")}</span>
                 </button>
               )}
               <button
@@ -257,7 +259,7 @@ function DiscoverContent() {
                   setPage(1);
                 }}
               >
-                Trending
+                {t("discover.trending")}
               </button>
               <button
                 type="button"

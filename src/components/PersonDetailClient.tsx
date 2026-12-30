@@ -40,7 +40,11 @@ import type {
 type CreditTab = "all" | "cast" | "crew";
 type SortOption = "popular" | "newest" | "rating";
 
-function formatLifespan(birthday: string | null, deathday: string | null): string | null {
+function formatLifespan(
+  birthday: string | null,
+  deathday: string | null,
+  locale: string = "en-GB"
+): string | null {
   if (!birthday) return null;
   const birth = new Date(`${birthday}T00:00:00Z`);
   if (Number.isNaN(birth.getTime())) return birthday;
@@ -50,20 +54,20 @@ function formatLifespan(birthday: string | null, deathday: string | null): strin
   if (mDiff < 0 || (mDiff === 0 && end.getUTCDate() < birth.getUTCDate())) {
     age -= 1;
   }
-  const bornStr = birth.toLocaleDateString("en-GB", {
+  const bornStr = birth.toLocaleDateString(locale, {
     day: "numeric",
     month: "short",
     year: "numeric",
   });
   if (deathday) {
-    const diedStr = end.toLocaleDateString("en-GB", {
+    const diedStr = end.toLocaleDateString(locale, {
       day: "numeric",
       month: "short",
       year: "numeric",
     });
-    return `${bornStr} – ${diedStr} (aged ${age})`;
+    return `${bornStr} – ${diedStr} (${age})`;
   }
-  return `Born ${bornStr} (age ${age})`;
+  return `${bornStr} (${age})`;
 }
 
 export function PersonDetailClient({ personId }: { personId: number }) {
@@ -74,8 +78,10 @@ export function PersonDetailClient({ personId }: { personId: number }) {
     activeCircle,
     myEntries,
     followedPeople,
-    signInWithGoogle,
+    openSignInModal,
     getIdToken,
+    locale,
+    t,
   } = useApp();
 
   const [person, setPerson] = useState<TmdbPersonDetail | null>(null);
@@ -101,7 +107,7 @@ export function PersonDetailClient({ personId }: { personId: number }) {
     let cancelled = false;
     setLoading(true);
     setError(null);
-    fetch(`/api/tmdb/person/${personId}`)
+    fetch(`/api/tmdb/person/${personId}?lang=${encodeURIComponent(locale)}`)
       .then(async (res) => {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Could not load person details");
@@ -133,7 +139,7 @@ export function PersonDetailClient({ personId }: { personId: number }) {
     return () => {
       cancelled = true;
     };
-  }, [personId]);
+  }, [personId, locale]);
 
   // Fetch active circle members who also follow this person via isolated server API
   useEffect(() => {
@@ -227,7 +233,7 @@ export function PersonDetailClient({ personId }: { personId: number }) {
 
   const handleToggleFollow = async () => {
     if (!firebaseUser) {
-      await signInWithGoogle();
+      openSignInModal();
       return;
     }
     if (!profile) return;
@@ -240,9 +246,7 @@ export function PersonDetailClient({ personId }: { personId: number }) {
       } else {
         const res = await followOrUpdatePerson(personId);
         if (res.ok) {
-          setFollowFeedback(
-            "Following! You'll be notified on new projects, releases, and streaming drops."
-          );
+          setFollowFeedback(t("person.following"));
         } else {
           setFollowFeedback(res.error || "Could not follow person.");
         }
@@ -298,7 +302,7 @@ export function PersonDetailClient({ personId }: { personId: number }) {
           style={{ alignSelf: "flex-start" }}
           onClick={() => router.back()}
         >
-          <ArrowLeft size={16} /> Back
+          <ArrowLeft size={16} /> {t("common.back")}
         </button>
         <div className="alert-banner" role="alert">
           {error || "Person not found."}
@@ -308,7 +312,7 @@ export function PersonDetailClient({ personId }: { personId: number }) {
   }
 
   const photoUrl = tmdbImageUrl(person.profilePath, "w500");
-  const lifespan = formatLifespan(person.birthday, person.deathday);
+  const lifespan = formatLifespan(person.birthday, person.deathday, locale);
   const longBio = person.biography.length > 460;
   const shownBio =
     !longBio || bioExpanded ? person.biography : `${person.biography.slice(0, 460).trim()}…`;
@@ -317,7 +321,7 @@ export function PersonDetailClient({ personId }: { personId: number }) {
     <div className="stack-md">
       <div className="row-between">
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => router.back()}>
-          <ArrowLeft size={16} /> Back
+          <ArrowLeft size={16} /> {t("common.back")}
         </button>
         {person.imdbId && (
           <a

@@ -20,6 +20,7 @@ import {
   toggleFollowedPersonMuted,
   unfollowPerson,
 } from "@/lib/firestore-actions";
+import { getLocalizedStatusLabel } from "@/lib/i18n";
 import { ROLE_FILTER_LABELS } from "@/lib/person-tracking";
 import {
   isRegularSeasonEpisodeKey,
@@ -40,7 +41,9 @@ function LibraryContent() {
     profile,
     myEntries,
     followedPeople,
-    signInWithGoogle,
+    openSignInModal,
+    locale,
+    t,
   } = useApp();
 
   const initialTab: LibraryView =
@@ -101,14 +104,14 @@ function LibraryContent() {
     return (
       <div className="empty-state">
         <Bookmark size={30} className="muted" />
-        <h1>Your Personal Library</h1>
-        <p>Sign in with Google to view your watchlist, episodes in progress, and followed people.</p>
+        <h1>{t("library.signInTitle")}</h1>
+        <p>{t("library.signInBody")}</p>
         <button
           type="button"
           className="btn btn-primary"
-          onClick={() => void signInWithGoogle()}
+          onClick={openSignInModal}
         >
-          Sign in with Google
+          {t("header.signIn")}
         </button>
       </div>
     );
@@ -118,10 +121,16 @@ function LibraryContent() {
     <div>
       <div className="page-header">
         <div>
-          <h1>My Library</h1>
+          <h1>{t("library.title")}</h1>
           <p className="page-subtitle tabular">
-            {myEntries.length} tracked title{myEntries.length === 1 ? "" : "s"}
-            {profile ? ` · ${followedPeople.length} followed people` : ""}
+            {t("library.subtitle", {
+              titles: myEntries.length,
+              titleWord:
+                myEntries.length === 1
+                  ? t("library.titleSingular")
+                  : t("library.titlePlural"),
+              people: followedPeople.length,
+            })}
           </p>
         </div>
         <div className="row-wrap">
@@ -132,7 +141,8 @@ function LibraryContent() {
               className={`pill-btn tabular ${view === "titles" ? "active" : ""}`}
               onClick={() => setView("titles")}
             >
-              Movies &amp; Series ({myEntries.length})
+              <span>{t("library.tabTitles")}</span>
+              <span className="pill-count">{myEntries.length}</span>
             </button>
             <button
               type="button"
@@ -140,11 +150,12 @@ function LibraryContent() {
               className={`pill-btn tabular ${view === "following" ? "active" : ""}`}
               onClick={() => setView("following")}
             >
-              Following ({followedPeople.length})
+              <span>{t("library.tabFollowing")}</span>
+              <span className="pill-count">{followedPeople.length}</span>
             </button>
           </div>
           <Link href="/discover" className="btn btn-primary btn-sm">
-            <Compass size={16} /> Discover
+            <Compass size={16} /> {t("nav.discover")}
           </Link>
         </div>
       </div>
@@ -159,7 +170,8 @@ function LibraryContent() {
                 className={`pill-btn tabular ${statusFilter === "all" ? "active" : ""}`}
                 onClick={() => setStatusFilter("all")}
               >
-                All ({counts.all})
+                <span>{t("common.all")}</span>
+                <span className="pill-count">{counts.all}</span>
               </button>
               {WATCH_STATUS_ORDER.map((s) => (
                 <button
@@ -168,7 +180,8 @@ function LibraryContent() {
                   className={`pill-btn tabular ${statusFilter === s ? "active" : ""}`}
                   onClick={() => setStatusFilter(s)}
                 >
-                  {WATCH_STATUS_META[s].shortLabel} ({counts[s] || 0})
+                  <span>{getLocalizedStatusLabel(locale, s, true)}</span>
+                  <span className="pill-count">{counts[s] || 0}</span>
                 </button>
               ))}
             </div>
@@ -192,21 +205,25 @@ function LibraryContent() {
                 type="search"
                 className="input"
                 style={{ width: "100%", paddingLeft: 34 }}
-                placeholder="Filter your titles..."
+                placeholder={t("library.searchPlaceholder")}
                 value={searchFilter}
                 onChange={(e) => setSearchFilter(e.target.value)}
               />
             </div>
 
             <div className="pill-group" role="group" aria-label="Filter by media type">
-              {(["all", "movie", "tv"] as const).map((t) => (
+              {(["all", "movie", "tv"] as const).map((mt) => (
                 <button
-                  key={t}
+                  key={mt}
                   type="button"
-                  className={`pill-btn ${typeFilter === t ? "active" : ""}`}
-                  onClick={() => setTypeFilter(t)}
+                  className={`pill-btn ${typeFilter === mt ? "active" : ""}`}
+                  onClick={() => setTypeFilter(mt)}
                 >
-                  {t === "all" ? "All" : t === "movie" ? "Movies" : "Series"}
+                  {mt === "all"
+                    ? t("common.all")
+                    : mt === "movie"
+                    ? t("common.movies")
+                    : t("common.series")}
                 </button>
               ))}
             </div>
@@ -218,23 +235,18 @@ function LibraryContent() {
               onChange={(e) => setSortBy(e.target.value as SortKey)}
               aria-label="Sort library"
             >
-              <option value="updated">Recently Updated</option>
-              <option value="rating">Highest Rated</option>
-              <option value="watched_date">Date Watched</option>
-              <option value="title">Title (A–Z)</option>
+              <option value="updated">{t("library.sortUpdated")}</option>
+              <option value="rating">{t("library.sortRating")}</option>
+              <option value="watched_date">{t("title.watchedDate")}</option>
+              <option value="title">{t("library.sortTitle")}</option>
             </select>
           </div>
 
           {filtered.length === 0 ? (
             <div className="empty-state">
-              <h3>Nothing here yet</h3>
-              <p>
-                {myEntries.length === 0
-                  ? "Search TMDB to add your first movie or TV series."
-                  : "No titles match your current filter."}
-              </p>
+              <h3>{t("library.emptyTitles")}</h3>
               <Link href="/discover" className="btn btn-primary btn-sm">
-                Browse Trending &amp; Search
+                {t("nav.discover")}
               </Link>
             </div>
           ) : (

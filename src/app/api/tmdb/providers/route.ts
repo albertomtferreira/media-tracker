@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
+import { normalizeLocale } from "@/lib/i18n";
 import { getTmdbWatchProviders, TmdbConfigError } from "@/lib/tmdb";
 
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
     const region = (searchParams.get("region") || "GB").toUpperCase();
-    const providers = await getTmdbWatchProviders(region);
+    const language = normalizeLocale(searchParams.get("lang"));
+    const providers = await getTmdbWatchProviders(region, language);
     return NextResponse.json({ region, providers });
   } catch (err) {
     if (err instanceof TmdbConfigError) {

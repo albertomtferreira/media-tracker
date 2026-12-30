@@ -4,12 +4,14 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Film, Search, Star, Tv, User } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
+import { getLocalizedStatusLabel } from "@/lib/i18n";
 import { entryDocId, tmdbImageUrl, WATCH_STATUS_META } from "@/lib/tracking";
 import type { TmdbMediaSummary, TmdbPersonSummary } from "@/lib/types";
 
 interface SuggestionItem {
   key: string;
   kind: "media" | "person";
+  mediaType?: "movie" | "tv";
   href: string;
   title: string;
   meta: string;
@@ -37,14 +39,15 @@ export function SearchAutocomplete({
   value,
   onChange,
   onSubmitQuery,
-  placeholder = "Search movies, series, cast & directors...",
+  placeholder,
   className = "",
   inputClassName = "",
   inputStyle,
   ariaLabel = "Search movies, series, and people",
 }: SearchAutocompleteProps) {
   const router = useRouter();
-  const { profile, myEntries } = useApp();
+  const { profile, myEntries, locale, t } = useApp();
+  const effectivePlaceholder = placeholder || t("nav.searchPlaceholder");
 
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -79,7 +82,7 @@ export function SearchAutocomplete({
       setLoading(true);
       try {
         const res = await fetch(
-          `/api/tmdb/search?q=${encodeURIComponent(q)}&type=all&page=1`
+          `/api/tmdb/search?q=${encodeURIComponent(q)}&type=all&page=1&lang=${encodeURIComponent(locale)}`
         );
         if (!res.ok) return;
         const data = (await res.json()) as {
@@ -101,7 +104,7 @@ export function SearchAutocomplete({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [value]);
+  }, [value, locale]);
 
   const entryLookup = useMemo(() => {
     const map = new Map<string, (typeof myEntries)[number]>();
@@ -119,13 +122,14 @@ export function SearchAutocomplete({
       items.push({
         key: `${m.mediaType}-${m.tmdbId}`,
         kind: "media",
+        mediaType: m.mediaType,
         href: `/title/${m.mediaType}/${m.tmdbId}`,
         title: m.title,
         meta: m.releaseYear || "TBA",
         imagePath: m.posterPath,
-        badge: m.mediaType === "tv" ? "Series" : "Movie",
+        badge: m.mediaType === "tv" ? t("common.tv") : t("common.movie"),
         rating: m.tmdbRating,
-        trackedLabel: meta?.shortLabel,
+        trackedLabel: tracked ? getLocalizedStatusLabel(locale, tracked.status, true) : undefined,
         trackedTone: meta?.tone,
       });
     }
@@ -140,11 +144,11 @@ export function SearchAutocomplete({
             ? `${p.knownForDepartment} · ${p.knownForTitles.join(", ")}`
             : p.knownForDepartment,
         imagePath: p.profilePath,
-        badge: "Person",
+        badge: t("common.people"),
       });
     }
     return items;
-  }, [mediaResults, peopleResults, entryLookup, profile]);
+  }, [mediaResults, peopleResults, entryLookup, profile, locale, t]);
 
   const showDropdown = open && value.trim().length >= 2;
 
@@ -195,7 +199,7 @@ export function SearchAutocomplete({
           type="search"
           className={inputClassName}
           style={inputStyle}
-          placeholder={placeholder}
+          placeholder={effectivePlaceholder}
           value={value}
           onChange={(e) => {
             onChange(e.target.value);
@@ -213,10 +217,10 @@ export function SearchAutocomplete({
       {showDropdown && (
         <div className="search-dropdown" role="listbox" aria-label="Search suggestions">
           {loading && suggestions.length === 0 ? (
-            <div className="search-dropdown-empty muted">Searching TMDB...</div>
+            <div className="search-dropdown-empty muted">{t("common.loading")}</div>
           ) : suggestions.length === 0 ? (
             <div className="search-dropdown-empty muted">
-              No suggestions for &ldquo;{value.trim()}&rdquo;
+              {t("discover.noResults")}
             </div>
           ) : (
             <>
@@ -253,7 +257,7 @@ export function SearchAutocomplete({
                       >
                         {item.kind === "person" ? (
                           <User size={15} />
-                        ) : item.badge === "Series" ? (
+                        ) : item.mediaType === "tv" ? (
                           <Tv size={15} />
                         ) : (
                           <Film size={15} />
@@ -292,7 +296,7 @@ export function SearchAutocomplete({
                   else router.push(`/discover?q=${encodeURIComponent(q)}`);
                 }}
               >
-                See all results for &ldquo;{value.trim()}&rdquo;
+                {t("discover.searchResults", { q: value.trim() })}
               </button>
             </>
           )}

@@ -306,6 +306,7 @@ export async function updateUserPreferences(
   updates: {
     displayName?: string;
     region?: string;
+    language?: import("./types").AppLocale;
     streamingServiceIds?: number[];
     notificationPrefs?: NotificationPrefs;
     mediaPrefs?: import("./types").MediaPreferences;
