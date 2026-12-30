@@ -18,7 +18,14 @@ import {
   type Unsubscribe,
 } from "firebase/firestore";
 import { auth, db, handleFirestoreError, OperationType } from "@/lib/firebase-client";
-import type { ActivityEvent, MediaEntry, SharedList, UserProfile } from "@/lib/types";
+import type {
+  ActivityEvent,
+  AppNotification,
+  MediaEntry,
+  PushSubscriptionDoc,
+  SharedList,
+  UserProfile,
+} from "@/lib/types";
 
 interface AppContextValue {
   firebaseUser: User | null;
@@ -29,6 +36,9 @@ interface AppContextValue {
   myEntries: MediaEntry[];
   sharedLists: SharedList[];
   recentActivity: ActivityEvent[];
+  notifications: AppNotification[];
+  unreadCount: number;
+  pushSubscriptions: PushSubscriptionDoc[];
   theme: "dark" | "light";
   toggleTheme: () => void;
   signInError: string | null;
@@ -52,6 +62,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [myEntries, setMyEntries] = useState<MediaEntry[]>([]);
   const [sharedLists, setSharedLists] = useState<SharedList[]>([]);
   const [recentActivity, setRecentActivity] = useState<ActivityEvent[]>([]);
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [pushSubscriptions, setPushSubscriptions] = useState<PushSubscriptionDoc[]>([]);
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [signInError, setSignInError] = useState<string | null>(null);
   const [isEmbeddedPreview, setIsEmbeddedPreview] = useState(false);
@@ -126,6 +138,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setMyEntries([]);
         setSharedLists([]);
         setRecentActivity([]);
+        setNotifications([]);
+        setPushSubscriptions([]);
         setAuthLoading(false);
         return;
       }
@@ -198,6 +212,39 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           setRecentActivity(events);
         },
         (err) => handleFirestoreError(err, OperationType.LIST, "activity")
+      )
+    );
+
+    unsubs.push(
+      onSnapshot(
+        query(
+          collection(db, "notifications"),
+          where("recipientId", "==", firebaseUser.uid)
+        ),
+        (snap) => {
+          const items = snap.docs
+            .map((d) => ({ id: d.id, ...(d.data() as Omit<AppNotification, "id">) }))
+            .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+            .slice(0, 100);
+          setNotifications(items);
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, "notifications")
+      )
+    );
+
+    unsubs.push(
+      onSnapshot(
+        query(
+          collection(db, "pushSubscriptions"),
+          where("ownerId", "==", firebaseUser.uid)
+        ),
+        (snap) => {
+          const subs = snap.docs
+            .map((d) => ({ id: d.id, ...(d.data() as Omit<PushSubscriptionDoc, "id">) }))
+            .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+          setPushSubscriptions(subs);
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, "pushSubscriptions")
       )
     );
 
@@ -291,6 +338,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return auth.currentUser.getIdToken();
   }, []);
 
+  const unreadCount = useMemo(
+    () => notifications.filter((n) => !n.read).length,
+    [notifications]
+  );
+
   const value = useMemo<AppContextValue>(
     () => ({
       firebaseUser,
@@ -301,6 +353,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       myEntries,
       sharedLists,
       recentActivity,
+      notifications,
+      unreadCount,
+      pushSubscriptions,
       theme,
       toggleTheme,
       signInError,
@@ -321,6 +376,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       myEntries,
       sharedLists,
       recentActivity,
+      notifications,
+      unreadCount,
+      pushSubscriptions,
       theme,
       toggleTheme,
       signInError,

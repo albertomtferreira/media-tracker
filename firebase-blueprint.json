@@ -30,6 +30,15 @@
           "description": "ISO 3166-1 alpha-2 country code for streaming providers",
           "pattern": "^[A-Z]{2}$"
         },
+        "streamingServiceIds": {
+          "type": "array",
+          "description": "Selected TMDB streaming provider IDs for alerts and highlights",
+          "items": { "type": "integer" }
+        },
+        "notificationPrefs": {
+          "type": "object",
+          "description": "Per-category notification opt-in boolean flags"
+        },
         "createdAt": {
           "type": "string",
           "description": "ISO 8601 creation timestamp",
@@ -241,6 +250,15 @@
           "type": "object",
           "description": "Next unwatched aired episode metadata for Up Next queue"
         },
+        "muted": {
+          "type": "boolean",
+          "description": "Whether notifications are muted for this title"
+        },
+        "notifiedKeys": {
+          "type": "array",
+          "description": "Server-managed notification deduplication keys",
+          "items": { "type": "string", "maxLength": 80 }
+        },
         "createdAt": {
           "type": "string",
           "description": "ISO 8601 creation timestamp",
@@ -445,6 +463,42 @@
         }
       },
       "required": ["actorId", "actorName", "action", "tmdbId", "mediaType", "title", "createdAt"]
+    },
+    "AppNotification": {
+      "title": "App Notification",
+      "description": "Server-generated notification delivered in-app and via Web Push",
+      "type": "object",
+      "properties": {
+        "recipientId": { "type": "string", "maxLength": 128 },
+        "category": {
+          "type": "string",
+          "pattern": "^(episode|premiere|streaming|shared_list|friend_review|invite)$"
+        },
+        "title": { "type": "string", "maxLength": 140 },
+        "body": { "type": "string", "maxLength": 400 },
+        "url": { "type": "string", "maxLength": 300 },
+        "posterPath": { "type": "string", "maxLength": 300 },
+        "actorName": { "type": "string", "maxLength": 80 },
+        "tmdbId": { "type": "integer" },
+        "mediaType": { "type": "string", "pattern": "^(movie|tv)$" },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["recipientId", "category", "title", "body", "url", "read", "createdAt"]
+    },
+    "PushSubscription": {
+      "title": "Push Subscription",
+      "description": "Owner-only Web Push browser subscription endpoint and encryption keys",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "endpoint": { "type": "string", "maxLength": 1000 },
+        "keys": { "type": "object" },
+        "deviceLabel": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["ownerId", "endpoint", "keys", "deviceLabel", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -483,6 +537,14 @@
     "/activity/{activityId}": {
       "schema": "ActivityEvent",
       "description": "Recent watching, rating, and shared-list events for the circle feed"
+    },
+    "/notifications/{notificationId}": {
+      "schema": "AppNotification",
+      "description": "Server-generated in-app and Web Push notifications scoped strictly to each recipient"
+    },
+    "/pushSubscriptions/{subId}": {
+      "schema": "PushSubscription",
+      "description": "Owner-only Web Push device subscriptions for multi-device notifications"
     }
   }
 }

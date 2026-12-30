@@ -233,6 +233,62 @@ export async function getTmdbGenres(): Promise<{ movie: TmdbGenre[]; tv: TmdbGen
   };
 }
 
+export async function getTmdbWatchProviders(region: string): Promise<
+  { providerId: number; providerName: string; logoPath: string }[]
+> {
+  const cleanRegion = /^[A-Z]{2}$/.test(region.toUpperCase())
+    ? region.toUpperCase()
+    : "GB";
+  interface RawWatchProvider {
+    provider_id: number;
+    provider_name: string;
+    logo_path: string;
+    display_priority?: number;
+    display_priorities?: Record<string, number>;
+  }
+  const [movieRes, tvRes] = await Promise.all([
+    tmdbFetch<{ results?: RawWatchProvider[] }>(
+      "/watch/providers/movie",
+      { watch_region: cleanRegion },
+      6 * 60 * 60 * 1000
+    ),
+    tmdbFetch<{ results?: RawWatchProvider[] }>(
+      "/watch/providers/tv",
+      { watch_region: cleanRegion },
+      6 * 60 * 60 * 1000
+    ),
+  ]);
+
+  const byId = new Map<
+    number,
+    { providerId: number; providerName: string; logoPath: string; priority: number }
+  >();
+
+  for (const item of [...(movieRes.results || []), ...(tvRes.results || [])]) {
+    if (!item.logo_path) continue;
+    const priority =
+      item.display_priorities?.[cleanRegion] ?? item.display_priority ?? 999;
+    const existing = byId.get(item.provider_id);
+    if (!existing || priority < existing.priority) {
+      byId.set(item.provider_id, {
+        providerId: item.provider_id,
+        providerName: item.provider_name,
+        logoPath: item.logo_path,
+        priority,
+      });
+    }
+  }
+
+  return Array.from(byId.values())
+    .sort((a, b) => a.priority - b.priority || a.providerName.localeCompare(b.providerName))
+    .slice(0, 36)
+    .map(({ providerId, providerName, logoPath }) => ({
+      providerId,
+      providerName,
+      logoPath,
+    }));
+}
+
 interface RawProviderItem {
   provider_id: number;
   provider_name: string;

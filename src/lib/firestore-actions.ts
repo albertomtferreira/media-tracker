@@ -8,19 +8,61 @@ import {
   getDoc,
   setDoc,
   updateDoc,
+  writeBatch,
 } from "firebase/firestore";
-import { db, handleFirestoreError, OperationType } from "./firebase-client";
+import { auth, db, handleFirestoreError, OperationType } from "./firebase-client";
 import { entryDocId, todayIsoDate } from "./tracking";
 import type {
   ActivityAction,
   MediaEntry,
   MediaType,
   NextEpisodeInfo,
+  NotificationPrefs,
   PrivateNote,
   SharedListItem,
   UserProfile,
   WatchStatus,
 } from "./types";
+
+export async function emitCircleNotification(
+  payload:
+    | {
+        type: "friend_review";
+        tmdbId: number;
+        mediaType: MediaType;
+        title: string;
+        posterPath?: string;
+        rating?: number | null;
+        hasNote?: boolean;
+      }
+    | {
+        type: "shared_list_added_item";
+        listId: string;
+        tmdbId: number;
+        mediaType: MediaType;
+        title: string;
+        posterPath?: string;
+      }
+    | {
+        type: "shared_list_created";
+        listId: string;
+      }
+) {
+  try {
+    const token = await auth.currentUser?.getIdToken();
+    if (!token) return;
+    await fetch("/api/notifications/emit", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(payload),
+    });
+  } catch (err) {
+    console.warn("Notification emit skipped:", err);
+  }
+}
 
 export async function logActivity(params: {
   profile: UserProfile;
@@ -76,6 +118,7 @@ export async function saveMediaEntry(params: {
   airedEpisodesCount?: number;
   totalSeasons?: number;
   nextEpisode?: NextEpisodeInfo | null;
+  muted?: boolean;
   activityAction?: ActivityAction | null;
   episodeLabel?: string;
 }) {
@@ -133,12 +176,13 @@ export async function saveMediaEntry(params: {
       params.nextEpisode !== undefined
         ? params.nextEpisode
         : params.existing?.nextEpisode ?? null,
+    muted: params.muted !== undefined ? params.muted : Boolean(params.existing?.muted),
     createdAt: params.existing?.createdAt || now,
     updatedAt: now,
   };
 
   try {
-    await setDoc(doc(db, "entries", docId), payload);
+    await setDoc(doc(db, "entries", docId), payload, { merge: true });
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
   }
@@ -154,6 +198,24 @@ export async function saveMediaEntry(params: {
       rating: typeof payload.rating === "number" ? (payload.rating as number) : undefined,
       episodeLabel: params.episodeLabel,
     });
+  }
+}
+
+export async function toggleEntryMuted(
+  uid: string,
+  mediaType: MediaType,
+  tmdbId: number,
+  muted: boolean
+) {
+  const docId = entryDocId(uid, mediaType, tmdbId);
+  const path = `entries/${docId}`;
+  try {
+    await updateDoc(doc(db, "entries", docId), {
+      muted,
+      updatedAt: new Date().toISOString(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
   }
 }
 
@@ -210,15 +272,34 @@ export async function savePrivateNote(params: {
 
 export async function updateUserPreferences(
   uid: string,
-  updates: { displayName?: string; region?: string }
+  updates: {
+    displayName?: string;
+    region?: string;
+    streamingServiceIds?: number[];
+    notificationPrefs?: NotificationPrefs;
+  }
 ) {
   const path = `users/${uid}`;
+  const payload: Record<string, unknown> = {
+    updatedAt: new Date().toISOString(),
+  };
+  if (updates.displayName) {
+    payload.displayName = updates.displayName.trim().slice(0, 80);
+  }
+  if (updates.region) {
+    payload.region = updates.region.toUpperCase().slice(0, 2);
+  }
+  if (updates.streamingServiceIds !== undefined) {
+    payload.streamingServiceIds = Array.from(
+      new Set(updates.streamingServiceIds.filter((n) => Number.isInteger(n) && n > 0))
+    ).slice(0, 40);
+  }
+  if (updates.notificationPrefs !== undefined) {
+    payload.notificationPrefs = updates.notificationPrefs;
+  }
+
   try {
-    await updateDoc(doc(db, "users", uid), {
-      ...(updates.displayName ? { displayName: updates.displayName.trim().slice(0, 80) } : {}),
-      ...(updates.region ? { region: updates.region.toUpperCase().slice(0, 2) } : {}),
-      updatedAt: new Date().toISOString(),
-    });
+    await updateDoc(doc(db, "users", uid), payload);
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
   }
@@ -242,6 +323,9 @@ export async function createSharedList(params: {
       createdAt: now,
       updatedAt: now,
     });
+    if (uniqueMembers.length > 1) {
+      void emitCircleNotification({ type: "shared_list_created", listId: ref.id });
+    }
     return ref.id;
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, path);
@@ -327,6 +411,14 @@ export async function addItemToSharedList(params: {
       posterPath: params.posterPath,
       listName: params.listName,
     });
+    void emitCircleNotification({
+      type: "shared_list_added_item",
+      listId: params.listId,
+      tmdbId: params.tmdbId,
+      mediaType: params.mediaType,
+      title: params.title,
+      posterPath: params.posterPath || "",
+    });
   }
 }
 
@@ -336,5 +428,49 @@ export async function removeItemFromSharedList(listId: string, itemId: string) {
     await deleteDoc(doc(db, "sharedLists", listId, "items", itemId));
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+export async function markNotificationRead(notificationId: string) {
+  const path = `notifications/${notificationId}`;
+  try {
+    await updateDoc(doc(db, "notifications", notificationId), { read: true });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function markAllNotificationsRead(notificationIds: string[]) {
+  if (notificationIds.length === 0) return;
+  try {
+    const batch = writeBatch(db);
+    for (const id of notificationIds.slice(0, 400)) {
+      batch.update(doc(db, "notifications", id), { read: true });
+    }
+    await batch.commit();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, "notifications");
+  }
+}
+
+export async function deleteNotification(notificationId: string) {
+  const path = `notifications/${notificationId}`;
+  try {
+    await deleteDoc(doc(db, "notifications", notificationId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+export async function clearReadNotifications(notificationIds: string[]) {
+  if (notificationIds.length === 0) return;
+  try {
+    const batch = writeBatch(db);
+    for (const id of notificationIds.slice(0, 400)) {
+      batch.delete(doc(db, "notifications", id));
+    }
+    await batch.commit();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, "notifications");
   }
 }

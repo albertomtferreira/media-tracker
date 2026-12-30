@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { AuthError, getAdminDb, verifyRequestAuth } from "@/lib/firebase-admin";
 import { entryDocId, todayIsoDate } from "@/lib/tracking";
+import { dispatchNotification } from "@/lib/notifications-server";
 import type { MediaType, SharedList, UserProfile } from "@/lib/types";
 
 export async function POST(
@@ -115,6 +116,31 @@ export async function POST(
     }
 
     await batch.commit();
+
+    const callerProfile =
+      usersById.get(decoded.uid) ||
+      ((await db.collection("users").doc(decoded.uid).get()).data() as UserProfile | undefined);
+    const callerName = callerProfile?.displayName || "A circle member";
+
+    await Promise.all(
+      validTargets
+        .filter((uid) => uid !== decoded.uid)
+        .map((uid) =>
+          dispatchNotification({
+            recipientId: uid,
+            recipientProfile: usersById.get(uid),
+            category: "shared_list",
+            title: `Watched together: ${title}`,
+            body: `${callerName} marked "${title}" as watched for you from "${list.name}".`,
+            url: `/title/${mediaType}/${tmdbId}`,
+            posterPath: body.posterPath || "",
+            actorName: callerName,
+            tmdbId,
+            mediaType,
+          })
+        )
+    );
+
     return NextResponse.json({ updatedCount: validTargets.length, targetMemberIds: validTargets });
   } catch (err) {
     if (err instanceof AuthError) {

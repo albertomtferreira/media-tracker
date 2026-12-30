@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { AuthError, getAdminDb, verifyRequestAuth } from "@/lib/firebase-admin";
+import { dispatchNotification } from "@/lib/notifications-server";
 import type { CircleInvite, UserProfile } from "@/lib/types";
 
 export async function POST(request: Request) {
@@ -26,7 +27,11 @@ export async function POST(request: Request) {
       ]);
 
       if (userSnap.exists) {
-        return { ok: true as const, profile: userSnap.data() as UserProfile };
+        return {
+          ok: true as const,
+          profile: userSnap.data() as UserProfile,
+          isNewMember: false,
+        };
       }
 
       if (!inviteSnap.exists) {
@@ -69,11 +74,27 @@ export async function POST(request: Request) {
         updatedAt: now,
       });
 
-      return { ok: true as const, profile };
+      return { ok: true as const, profile, isNewMember: true };
     });
 
     if (!outcome.ok) {
       return NextResponse.json({ error: outcome.error }, { status: outcome.status });
+    }
+
+    if (outcome.isNewMember) {
+      const adminsSnap = await db.collection("users").where("role", "==", "admin").get();
+      await Promise.all(
+        adminsSnap.docs.map((adminDoc) =>
+          dispatchNotification({
+            recipientId: adminDoc.id,
+            category: "invite",
+            title: `${outcome.profile.displayName} joined your circle`,
+            body: `${outcome.profile.displayName} redeemed invite code ${code}.`,
+            url: "/circle",
+            actorName: outcome.profile.displayName,
+          })
+        )
+      );
     }
 
     return NextResponse.json({ member: true, profile: outcome.profile });

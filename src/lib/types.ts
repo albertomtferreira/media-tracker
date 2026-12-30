@@ -10,12 +10,42 @@ export type WatchStatus =
 
 export type UserRole = "admin" | "member";
 
+export type NotificationCategory =
+  | "episode"
+  | "premiere"
+  | "streaming"
+  | "shared_list"
+  | "friend_review"
+  | "invite";
+
+export interface NotificationPrefs {
+  pushEnabled: boolean;
+  episodes: boolean;
+  premieres: boolean;
+  streaming: boolean;
+  sharedLists: boolean;
+  friendReviews: boolean;
+  invites: boolean;
+}
+
+export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
+  pushEnabled: true,
+  episodes: true,
+  premieres: true,
+  streaming: true,
+  sharedLists: true,
+  friendReviews: true,
+  invites: true,
+};
+
 export interface UserProfile {
   uid: string;
   displayName: string;
   photoURL?: string;
   role: UserRole;
   region: string;
+  streamingServiceIds?: number[];
+  notificationPrefs?: NotificationPrefs;
   createdAt: string;
   updatedAt: string;
 }
@@ -63,6 +93,36 @@ export interface MediaEntry {
   airedEpisodesCount?: number;
   totalSeasons?: number;
   nextEpisode?: NextEpisodeInfo | null;
+  muted?: boolean;
+  notifiedKeys?: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AppNotification {
+  id: string;
+  recipientId: string;
+  category: NotificationCategory;
+  title: string;
+  body: string;
+  url: string;
+  posterPath?: string;
+  actorName?: string;
+  tmdbId?: number;
+  mediaType?: MediaType;
+  read: boolean;
+  createdAt: string;
+}
+
+export interface PushSubscriptionDoc {
+  id: string;
+  ownerId: string;
+  endpoint: string;
+  keys: {
+    p256dh: string;
+    auth: string;
+  };
+  deviceLabel: string;
   createdAt: string;
   updatedAt: string;
 }

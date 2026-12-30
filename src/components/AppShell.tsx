@@ -1,23 +1,27 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  Bell,
   Bookmark,
+  CheckCheck,
   Compass,
+  ExternalLink,
   Film,
   Home,
+  KeyRound,
   ListChecks,
   LogOut,
   Moon,
   Search,
   Sun,
   Users,
-  ExternalLink,
-  KeyRound,
 } from "lucide-react";
 import { useApp } from "./AppProvider";
+import { markAllNotificationsRead, markNotificationRead } from "@/lib/firestore-actions";
+import { formatRelativeTime, tmdbImageUrl } from "@/lib/tracking";
 
 const NAV_ITEMS = [
   { href: "/", label: "Home", icon: Home },
@@ -35,6 +39,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     authLoading,
     profile,
     needsInvite,
+    notifications,
+    unreadCount,
     theme,
     toggleTheme,
     signInWithGoogle,
@@ -49,6 +55,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [inviteInput, setInviteInput] = useState("");
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
+  const [bellOpen, setBellOpen] = useState(false);
+  const bellRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setBellOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!bellOpen) return;
+    const onOutside = (e: MouseEvent) => {
+      if (bellRef.current && !bellRef.current.contains(e.target as Node)) {
+        setBellOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onOutside);
+    return () => document.removeEventListener("mousedown", onOutside);
+  }, [bellOpen]);
 
   const handleQuickSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -68,6 +91,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setJoining(false);
     if (!res.ok) {
       setInviteError(res.error || "Could not redeem invite code.");
+    }
+  };
+
+  const handleMarkAllRead = async () => {
+    const unreadIds = notifications.filter((n) => !n.read).map((n) => n.id);
+    if (unreadIds.length > 0) {
+      await markAllNotificationsRead(unreadIds);
     }
   };
 
@@ -117,6 +147,101 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </form>
 
           <div className="topbar-actions">
+            {!authLoading && profile && (
+              <div className="notif-wrapper" ref={bellRef}>
+                <button
+                  type="button"
+                  id="notif-bell-btn"
+                  className="icon-btn notif-bell-btn"
+                  onClick={() => setBellOpen((o) => !o)}
+                  aria-label="Notifications"
+                  aria-expanded={bellOpen}
+                >
+                  <Bell size={17} />
+                  {unreadCount > 0 && (
+                    <span className="notif-badge tabular">
+                      {unreadCount > 99 ? "99+" : unreadCount}
+                    </span>
+                  )}
+                </button>
+
+                {bellOpen && (
+                  <div className="notif-popover" role="region" aria-label="Recent notifications">
+                    <div className="notif-popover-head">
+                      <strong>Notifications</strong>
+                      {unreadCount > 0 && (
+                        <button
+                          type="button"
+                          className="section-link"
+                          style={{ background: "none", border: "none", cursor: "pointer", padding: 0, display: "inline-flex", alignItems: "center", gap: 4 }}
+                          onClick={() => void handleMarkAllRead()}
+                        >
+                          <CheckCheck size={14} /> Mark all read
+                        </button>
+                      )}
+                    </div>
+
+                    {notifications.length === 0 ? (
+                      <div className="notif-empty muted">
+                        You&apos;re all caught up — no notifications yet.
+                      </div>
+                    ) : (
+                      <div className="notif-popover-list">
+                        {notifications.slice(0, 6).map((n) => {
+                          const thumb = tmdbImageUrl(n.posterPath, "w185");
+                          return (
+                            <Link
+                              key={n.id}
+                              href={n.url || "/notifications"}
+                              className={`notif-popover-item ${n.read ? "" : "unread"}`}
+                              onClick={() => {
+                                if (!n.read) void markNotificationRead(n.id);
+                                setBellOpen(false);
+                              }}
+                            >
+                              {thumb ? (
+                                <img src={thumb} alt="" className="notif-mini-thumb" />
+                              ) : (
+                                <span className="notif-mini-icon">
+                                  <Bell size={14} />
+                                </span>
+                              )}
+                              <div className="notif-mini-body">
+                                <div className="notif-mini-title">{n.title}</div>
+                                <div className="notif-mini-text">{n.body}</div>
+                                <div className="notif-mini-time">
+                                  {formatRelativeTime(n.createdAt)}
+                                </div>
+                              </div>
+                              {!n.read && <span className="unread-dot" aria-label="Unread" />}
+                            </Link>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    <div className="notif-popover-foot">
+                      <Link
+                        href="/notifications"
+                        className="section-link"
+                        onClick={() => setBellOpen(false)}
+                      >
+                        Open Notification Center
+                      </Link>
+                      <Link
+                        href="/circle#notifications"
+                        className="muted"
+                        style={{ fontSize: "0.8rem" }}
+                        onClick={() => setBellOpen(false)}
+                      >
+                        Preferences
+                      </Link>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
             <button
               type="button"
               id="theme-toggle-btn"
@@ -130,7 +255,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
             {!authLoading && firebaseUser ? (
               <div className="user-pill">
-                <Link href="/circle" className="user-avatar-link" title={profile?.displayName || firebaseUser.email || "Account"}>
+                <Link
+                  href="/circle"
+                  className="user-avatar-link"
+                  title={profile?.displayName || firebaseUser.email || "Account"}
+                >
                   {profile?.photoURL || firebaseUser.photoURL ? (
                     <img
                       src={profile?.photoURL || firebaseUser.photoURL || ""}

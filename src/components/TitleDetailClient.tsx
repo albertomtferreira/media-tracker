@@ -4,6 +4,8 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
+  Bell,
+  BellOff,
   Calendar,
   Check,
   Clock,
@@ -24,10 +26,12 @@ import { MediaCard } from "@/components/MediaCard";
 import { db, handleFirestoreError, OperationType } from "@/lib/firebase-client";
 import {
   addItemToSharedList,
+  emitCircleNotification,
   loadPrivateNote,
   removeMediaEntry,
   saveMediaEntry,
   savePrivateNote,
+  toggleEntryMuted,
 } from "@/lib/firestore-actions";
 import {
   computeTvProgressFromEpisodes,
@@ -370,6 +374,18 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
         activityAction,
       });
 
+      if (activityAction === "rated" || activityAction === "reviewed") {
+        void emitCircleNotification({
+          type: "friend_review",
+          tmdbId: detail.tmdbId,
+          mediaType: detail.mediaType,
+          title: detail.title,
+          posterPath: detail.posterPath || "",
+          rating: parsedRating,
+          hasNote: !isPrivateNote && trimmedNote.length > 0,
+        });
+      }
+
       setSaveFeedback("Rating, date & notes saved.");
     } finally {
       setSaving(false);
@@ -631,16 +647,40 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
                   );
                 })}
                 {myEntry && (
-                  <button
-                    type="button"
-                    id="remove-entry-btn"
-                    className="btn btn-sm btn-danger"
-                    onClick={() => void handleRemove()}
-                    disabled={saving}
-                    title="Remove from my library"
-                  >
-                    <Trash2 size={14} /> Remove
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      id="mute-title-btn"
+                      className={`btn btn-sm ${myEntry.muted ? "btn-secondary" : "btn-ghost"}`}
+                      onClick={() =>
+                        void toggleEntryMuted(
+                          profile!.uid,
+                          mediaType,
+                          tmdbId,
+                          !myEntry.muted
+                        )
+                      }
+                      disabled={saving}
+                      title={
+                        myEntry.muted
+                          ? "Alerts muted for this title — click to unmute"
+                          : "Mute episode, premiere & streaming alerts for this title"
+                      }
+                    >
+                      {myEntry.muted ? <BellOff size={14} /> : <Bell size={14} />}
+                      {myEntry.muted ? "Muted" : "Mute Alerts"}
+                    </button>
+                    <button
+                      type="button"
+                      id="remove-entry-btn"
+                      className="btn btn-sm btn-danger"
+                      onClick={() => void handleRemove()}
+                      disabled={saving}
+                      title="Remove from my library"
+                    >
+                      <Trash2 size={14} /> Remove
+                    </button>
+                  </>
                 )}
               </div>
 
@@ -687,9 +727,19 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
           {/* Where to Watch */}
           <section className="surface-card stack-sm">
             <div className="row-between">
-              <h2 style={{ fontSize: "1.1rem", display: "inline-flex", alignItems: "center", gap: 8 }}>
-                <Globe size={18} /> Where to Watch
-              </h2>
+              <div className="row-wrap" style={{ gap: 8 }}>
+                <h2 style={{ fontSize: "1.1rem", display: "inline-flex", alignItems: "center", gap: 8 }}>
+                  <Globe size={18} /> Where to Watch
+                </h2>
+                {regionProviders &&
+                  profile?.streamingServiceIds &&
+                  profile.streamingServiceIds.length > 0 &&
+                  [...regionProviders.flatrate, ...regionProviders.free].some((p) =>
+                    profile.streamingServiceIds?.includes(p.providerId)
+                  ) && (
+                    <span className="status-badge tone-emerald">On Your Services</span>
+                  )}
+              </div>
               <select
                 id="provider-region-select"
                 className="select"
@@ -722,12 +772,19 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
                       STREAMING
                     </div>
                     <div className="provider-row">
-                      {regionProviders.flatrate.map((p) => (
-                        <span key={`flat-${p.providerId}`} className="provider-badge">
-                          <img src={tmdbImageUrl(p.logoPath, "w185") || ""} alt={p.providerName} />
-                          {p.providerName}
-                        </span>
-                      ))}
+                      {regionProviders.flatrate.map((p) => {
+                        const isMine = profile?.streamingServiceIds?.includes(p.providerId);
+                        return (
+                          <span
+                            key={`flat-${p.providerId}`}
+                            className={`provider-badge ${isMine ? "provider-mine" : ""}`}
+                          >
+                            <img src={tmdbImageUrl(p.logoPath, "w185") || ""} alt={p.providerName} />
+                            {p.providerName}
+                            {isMine && <Check size={13} style={{ color: "var(--emerald)" }} />}
+                          </span>
+                        );
+                      })}
                     </div>
                   </div>
                 )}
