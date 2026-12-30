@@ -8,7 +8,9 @@ import {
   Bell,
   Bookmark,
   Calendar,
+  Check,
   CheckCheck,
+  ChevronDown,
   Compass,
   Dice5,
   ExternalLink,
@@ -78,22 +80,38 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
   const [bellOpen, setBellOpen] = useState(false);
+  const [circleMenuOpen, setCircleMenuOpen] = useState(false);
   const bellRef = useRef<HTMLDivElement | null>(null);
+  const circleRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setBellOpen(false);
+    setCircleMenuOpen(false);
   }, [pathname]);
 
   useEffect(() => {
-    if (!bellOpen) return;
+    if (!bellOpen && !circleMenuOpen) return;
     const onOutside = (e: MouseEvent) => {
-      if (bellRef.current && !bellRef.current.contains(e.target as Node)) {
+      if (bellOpen && bellRef.current && !bellRef.current.contains(e.target as Node)) {
         setBellOpen(false);
+      }
+      if (circleMenuOpen && circleRef.current && !circleRef.current.contains(e.target as Node)) {
+        setCircleMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setBellOpen(false);
+        setCircleMenuOpen(false);
       }
     };
     document.addEventListener("mousedown", onOutside);
-    return () => document.removeEventListener("mousedown", onOutside);
-  }, [bellOpen]);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onOutside);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [bellOpen, circleMenuOpen]);
 
   const handleRedeem = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -160,21 +178,75 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
           <div className="topbar-actions">
             {!authLoading && profile && circles.length > 1 && activeCircle && (
-              <div className="circle-switcher" title="Switch active circle">
-                <Users size={13} className="circle-switcher-icon" />
-                <select
+              <div className="circle-switcher-wrap" ref={circleRef}>
+                <button
+                  type="button"
                   id="header-circle-switcher"
-                  className="circle-switcher-select"
-                  aria-label="Active circle"
-                  value={activeCircle.id}
-                  onChange={(e) => setActiveCircleId(e.target.value)}
+                  className={`circle-switcher ${circleMenuOpen ? "open" : ""}`}
+                  onClick={() => {
+                    setBellOpen(false);
+                    setCircleMenuOpen((o) => !o);
+                  }}
+                  aria-haspopup="listbox"
+                  aria-expanded={circleMenuOpen}
+                  aria-label={`Active circle: ${activeCircle.name}. Click to switch circle`}
+                  title="Switch active circle"
                 >
-                  {circles.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
+                  <Users size={14} className="circle-switcher-icon" />
+                  <span className="circle-switcher-label">{activeCircle.name}</span>
+                  <ChevronDown
+                    size={13}
+                    className={`circle-switcher-chevron ${circleMenuOpen ? "open" : ""}`}
+                  />
+                </button>
+
+                {circleMenuOpen && (
+                  <div
+                    className="circle-switcher-menu"
+                    role="listbox"
+                    aria-label="Select active circle"
+                  >
+                    <div className="circle-switcher-head">Switch Circle</div>
+                    <div className="circle-switcher-list">
+                      {circles.map((c) => {
+                        const isSelected = c.id === activeCircle.id;
+                        return (
+                          <button
+                            key={c.id}
+                            type="button"
+                            role="option"
+                            aria-selected={isSelected}
+                            className={`circle-switcher-item ${isSelected ? "active" : ""}`}
+                            onClick={() => {
+                              setActiveCircleId(c.id);
+                              setCircleMenuOpen(false);
+                            }}
+                          >
+                            <div className="circle-switcher-item-info">
+                              <span className="circle-switcher-item-name">{c.name}</span>
+                              <span className="circle-switcher-item-meta tabular">
+                                {c.memberIds.length}{" "}
+                                {c.memberIds.length === 1 ? "member" : "members"}
+                              </span>
+                            </div>
+                            {isSelected && (
+                              <Check size={15} className="circle-switcher-check" />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="circle-switcher-foot">
+                      <Link
+                        href="/circle"
+                        className="section-link"
+                        onClick={() => setCircleMenuOpen(false)}
+                      >
+                        Manage Circles
+                      </Link>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
