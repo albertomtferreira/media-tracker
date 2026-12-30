@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { AuthError, getAdminDb, verifyRequestAuth } from "@/lib/firebase-admin";
 import { normalizeLocale } from "@/lib/i18n";
 import { discoverPersonalizedTmdb, isTmdbConfigured } from "@/lib/tmdb";
-import { TASTE_GENRES } from "@/lib/tracking";
+import { getEffectiveNickname, TASTE_GENRES } from "@/lib/tracking";
 import type {
   Circle,
   MediaEntry,
@@ -166,8 +166,8 @@ export async function POST(
             if (seenBySomeone.has(key) || addedKeys.has(key)) continue;
             const wantInfo = wantMap.get(key);
             const wantNames = wantInfo
-              ? Array.from(wantInfo.wantUids).map(
-                  (u) => circle.memberProfiles?.[u]?.displayName || "Member"
+              ? Array.from(wantInfo.wantUids).map((u) =>
+                  getEffectiveNickname(circle.memberProfiles?.[u], "Member")
                 )
               : [];
             suggestions.push({
@@ -221,8 +221,8 @@ export async function POST(
       );
 
     for (const [key, val] of overlapEntries.slice(0, 12)) {
-      const wantNames = Array.from(val.wantUids).map(
-        (u) => circle.memberProfiles?.[u]?.displayName || "Member"
+      const wantNames = Array.from(val.wantUids).map((u) =>
+        getEffectiveNickname(circle.memberProfiles?.[u], "Member")
       );
       suggestions.push({
         tmdbId: val.entry.tmdbId,
@@ -295,8 +295,8 @@ export async function POST(
       sharedServiceIds,
       sharedServiceCount: sharedServiceIds.length,
       watchRegion,
-      participantNames: participantIds.map(
-        (uid) => circle.memberProfiles?.[uid]?.displayName || "Member"
+      participantNames: participantIds.map((uid) =>
+        getEffectiveNickname(circle.memberProfiles?.[uid], "Member")
       ),
     });
   } catch (err) {

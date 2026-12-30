@@ -108,6 +108,7 @@ export async function PATCH(request: Request) {
   try {
     const decoded = await verifyRequestAuth(request);
     const body = (await request.json().catch(() => ({}))) as {
+      nickname?: string;
       displayName?: string;
       region?: string;
       language?: string;
@@ -131,9 +132,22 @@ export async function PATCH(request: Request) {
     const userUpdates: Record<string, unknown> = { updatedAt: now };
 
     let nextDisplayName: string | undefined;
+    let nextNickname: string | undefined;
     let nextRegion: string | undefined;
 
-    if (typeof body.displayName === "string") {
+    if (typeof body.nickname === "string") {
+      const trimmed = body.nickname.trim().replace(/\s+/g, " ");
+      if (trimmed.length < 2 || trimmed.length > 30) {
+        return NextResponse.json(
+          { error: "Nickname must be between 2 and 30 characters." },
+          { status: 400 }
+        );
+      }
+      userUpdates.nickname = trimmed;
+      userUpdates.displayName = trimmed;
+      nextNickname = trimmed;
+      nextDisplayName = trimmed;
+    } else if (typeof body.displayName === "string") {
       const trimmed = body.displayName.trim().slice(0, 80);
       if (trimmed.length > 0) {
         userUpdates.displayName = trimmed;
@@ -212,7 +226,7 @@ export async function PATCH(request: Request) {
     ];
 
     // Keep embedded memberProfiles in sync across all circles the user belongs to
-    if (nextDisplayName !== undefined || nextRegion !== undefined) {
+    if (nextDisplayName !== undefined || nextNickname !== undefined || nextRegion !== undefined) {
       const circlesSnap = await db
         .collection("circles")
         .where("memberIds", "array-contains", decoded.uid)
@@ -222,6 +236,9 @@ export async function PATCH(request: Request) {
         const circleUpdates: Record<string, unknown> = { updatedAt: now };
         if (nextDisplayName !== undefined) {
           circleUpdates[`memberProfiles.${decoded.uid}.displayName`] = nextDisplayName;
+        }
+        if (nextNickname !== undefined) {
+          circleUpdates[`memberProfiles.${decoded.uid}.nickname`] = nextNickname;
         }
         if (nextRegion !== undefined) {
           circleUpdates[`memberProfiles.${decoded.uid}.region`] = nextRegion;

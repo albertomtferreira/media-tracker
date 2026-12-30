@@ -75,6 +75,7 @@ export const DEFAULT_ACTIVITY_PRIVACY: ActivityPrivacyPrefs = {
 export interface CircleMemberSummary {
   uid: string;
   displayName: string;
+  nickname?: string;
   photoURL?: string;
   role: UserRole;
   region: string;
@@ -99,6 +100,7 @@ export type AppLocale = "en-GB" | "pt-PT" | "fr-FR" | "es-ES";
 export interface UserProfile {
   uid: string;
   displayName: string;
+  nickname?: string;
   photoURL?: string;
   role: UserRole;
   region: string;

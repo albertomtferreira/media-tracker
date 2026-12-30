@@ -65,7 +65,8 @@ export async function POST(request: Request) {
     const circleRef = db.collection("circles").doc();
     const memberSummary: CircleMemberSummary = {
       uid: profile.uid,
-      displayName: profile.displayName,
+      displayName: profile.nickname || profile.displayName,
+      ...(profile.nickname ? { nickname: profile.nickname } : {}),
       photoURL: profile.photoURL || "",
       role: "admin",
       region: profile.region || "GB",

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ListChecks, Plus, Users, X } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
 import { createSharedList } from "@/lib/firestore-actions";
+import { getEffectiveNickname } from "@/lib/tracking";
 
 export default function SharedListsPage() {
   const {
@@ -194,7 +195,7 @@ export default function SharedListsPage() {
                         className="genre-chip"
                         style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
                       >
-                        {m.displayName}
+                        {getEffectiveNickname(m)}
                       </span>
                     ) : null
                   )}
@@ -272,7 +273,7 @@ export default function SharedListsPage() {
                           checked={selectedMembers.includes(member.uid)}
                           onChange={() => toggleMember(member.uid)}
                         />
-                        <span>{member.displayName}</span>
+                        <span>{getEffectiveNickname(member)}</span>
                       </label>
                     ))}
                   </div>

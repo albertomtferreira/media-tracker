@@ -355,6 +355,16 @@ const enGB = {
   "person.knownFor": "Filmography",
   "person.castCredits": "Acting",
   "person.crewCredits": "Directing & Producing",
+
+  // Nickname
+  "nickname.label": "Nickname",
+  "nickname.placeholder": "e.g. Beto, Big Al...",
+  "nickname.hint": "Shown on your welcome screen, circle feed, polls, and comments (2–30 characters).",
+  "nickname.edit": "Edit nickname",
+  "nickname.tooShort": "Nickname must be between 2 and 30 characters.",
+  "nickname.promptTitle": "Pick a nickname",
+  "nickname.promptBody": "Choose an informal name to appear on your welcome screen and circle feed instead of your account name.",
+  "nickname.saveBtn": "Save Nickname",
 } as const;
 
 export type I18nKey = keyof typeof enGB;
@@ -686,6 +696,16 @@ const ptPT: Dictionary = {
   "person.knownFor": "Filmografia",
   "person.castCredits": "Interpretação",
   "person.crewCredits": "Realização e Produção",
+
+  // Nickname
+  "nickname.label": "Alcunha",
+  "nickname.placeholder": "ex. Beto, Tó...",
+  "nickname.hint": "Como os teus amigos te veem no ecrã inicial, feed do círculo, votações e comentários (2–30 caracteres).",
+  "nickname.edit": "Editar alcunha",
+  "nickname.tooShort": "A alcunha deve ter entre 2 e 30 caracteres.",
+  "nickname.promptTitle": "Escolhe a tua alcunha",
+  "nickname.promptBody": "Escolhe um nome informal para aparecer no ecrã inicial e no feed do círculo em vez do nome da tua conta.",
+  "nickname.saveBtn": "Guardar alcunha",
 };
 
 const frFR: Dictionary = {
@@ -1014,6 +1034,16 @@ const frFR: Dictionary = {
   "person.knownFor": "Filmographie",
   "person.castCredits": "Interprétation",
   "person.crewCredits": "Réalisation & Production",
+
+  // Nickname
+  "nickname.label": "Pseudo",
+  "nickname.placeholder": "ex. Alex, Loulou...",
+  "nickname.hint": "Affiché sur l'écran d'accueil, le fil du cercle, les sondages et les commentaires (2–30 caractères).",
+  "nickname.edit": "Modifier le pseudo",
+  "nickname.tooShort": "Le pseudo doit contenir entre 2 et 30 caractères.",
+  "nickname.promptTitle": "Choisis ton pseudo",
+  "nickname.promptBody": "Choisis un nom informel à afficher sur ton écran d'accueil et dans le fil du cercle à la place du nom de ton compte.",
+  "nickname.saveBtn": "Enregistrer le pseudo",
 };
 
 const esES: Dictionary = {
@@ -1342,6 +1372,16 @@ const esES: Dictionary = {
   "person.knownFor": "Filmografía",
   "person.castCredits": "Interpretación",
   "person.crewCredits": "Dirección y producción",
+
+  // Nickname
+  "nickname.label": "Apodo",
+  "nickname.placeholder": "ej. Beto, Alex...",
+  "nickname.hint": "Cómo te ven tus amigos en el inicio, el feed del círculo, las encuestas y los comentarios (2–30 caracteres).",
+  "nickname.edit": "Editar apodo",
+  "nickname.tooShort": "El apodo debe tener entre 2 y 30 caracteres.",
+  "nickname.promptTitle": "Elige tu apodo",
+  "nickname.promptBody": "Elige un nombre informal para mostrar en tu pantalla de inicio y en el feed del círculo en lugar del nombre de tu cuenta.",
+  "nickname.saveBtn": "Guardar apodo",
 };
 
 const DICTIONARIES: Record<AppLocale, Dictionary> = {

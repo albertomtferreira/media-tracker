@@ -102,7 +102,8 @@ export async function POST(request: Request) {
 
       const memberSummary: CircleMemberSummary = {
         uid: decoded.uid,
-        displayName,
+        displayName: existingProfile?.nickname || displayName,
+        ...(existingProfile?.nickname ? { nickname: existingProfile.nickname } : {}),
         photoURL,
         role: "member",
         region,

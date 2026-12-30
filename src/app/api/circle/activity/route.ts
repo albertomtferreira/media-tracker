@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { AuthError, getAdminDb, verifyRequestAuth } from "@/lib/firebase-admin";
+import { getEffectiveNickname } from "@/lib/tracking";
 import type { ActivityAction, Circle, MediaType, UserProfile } from "@/lib/types";
 
 const VALID_ACTIONS = new Set<ActivityAction>([
@@ -112,7 +113,7 @@ export async function POST(request: Request) {
     const now = new Date().toISOString();
     const baseEvent: Record<string, unknown> = {
       actorId: profile.uid,
-      actorName: profile.displayName,
+      actorName: getEffectiveNickname(profile),
       actorPhotoURL: profile.photoURL || "",
       action,
       tmdbId,

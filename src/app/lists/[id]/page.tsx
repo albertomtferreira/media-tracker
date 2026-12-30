@@ -24,7 +24,13 @@ import {
   removeItemFromSharedList,
   updateSharedListMembers,
 } from "@/lib/firestore-actions";
-import { entryDocId, tmdbImageUrl, WATCH_STATUS_META } from "@/lib/tracking";
+import {
+  entryDocId,
+  getEffectiveNickname,
+  resolveMemberName,
+  tmdbImageUrl,
+  WATCH_STATUS_META,
+} from "@/lib/tracking";
 import type { SharedListItem, TmdbMediaSummary } from "@/lib/types";
 
 export default function SharedListDetailPage() {
@@ -262,7 +268,7 @@ export default function SharedListDetailPage() {
         <div className="row-wrap">
           {listMembers.map((m) => (
             <span key={m.uid} className="genre-chip">
-              {m.displayName}
+              {getEffectiveNickname(m)}
             </span>
           ))}
         </div>
@@ -401,7 +407,14 @@ export default function SharedListDetailPage() {
                           <Star size={12} fill="currentColor" /> {item.tmdbRating.toFixed(1)}
                         </span>
                       ) : null}
-                      <span>· Added by {item.addedByName}</span>
+                      <span>
+                        · Added by{" "}
+                        {resolveMemberName(
+                          parentCircle?.memberProfiles,
+                          item.addedBy,
+                          item.addedByName
+                        )}
+                      </span>
                     </div>
                     {myEntry && (
                       <div>
@@ -468,7 +481,7 @@ export default function SharedListDetailPage() {
                     onChange={() => toggleTarget(m.uid)}
                   />
                   <span>
-                    {m.displayName} {m.uid === profile?.uid ? "(You)" : ""}
+                    {getEffectiveNickname(m)} {m.uid === profile?.uid ? "(You)" : ""}
                   </span>
                 </label>
               ))}
@@ -527,7 +540,7 @@ export default function SharedListDetailPage() {
                       onChange={() => void handleToggleListMember(m.uid)}
                     />
                     <span>
-                      {m.displayName} {locked ? "(Creator)" : ""}
+                      {getEffectiveNickname(m)} {locked ? "(Creator)" : ""}
                     </span>
                   </label>
                 );

@@ -259,3 +259,34 @@ export function formatRelativeTime(iso: string, locale: "en-GB" | "pt-PT" | "fr-
 }
 
 export const RATING_OPTIONS: number[] = Array.from({ length: 20 }, (_, i) => (i + 1) * 0.5);
+
+export const NICKNAME_MIN_LENGTH = 2;
+export const NICKNAME_MAX_LENGTH = 30;
+
+export function getEffectiveNickname(
+  user?: { nickname?: string | null; displayName?: string | null } | null,
+  fallback = "Member"
+): string {
+  const custom = user?.nickname?.trim();
+  if (custom) return custom;
+  const full = user?.displayName?.trim();
+  if (full) {
+    const first = full.split(/\s+/)[0];
+    return first || full;
+  }
+  return fallback;
+}
+
+export function resolveMemberName(
+  memberProfiles:
+    | Record<string, { nickname?: string | null; displayName?: string | null }>
+    | null
+    | undefined,
+  uid: string | null | undefined,
+  fallbackName?: string | null
+): string {
+  if (uid && memberProfiles?.[uid]) {
+    return getEffectiveNickname(memberProfiles[uid], fallbackName || "Member");
+  }
+  return fallbackName?.trim() || "Member";
+}

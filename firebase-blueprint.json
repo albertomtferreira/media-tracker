@@ -15,6 +15,11 @@
           "description": "Display name synced into circles the user belongs to",
           "maxLength": 80
         },
+        "nickname": {
+          "type": "string",
+          "description": "Informal user-chosen nickname displayed across the app and synced to circles",
+          "maxLength": 30
+        },
         "photoURL": {
           "type": "string",
           "description": "Profile photo URL",

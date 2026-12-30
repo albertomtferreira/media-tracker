@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { AuthError, getAdminDb, verifyRequestAuth } from "@/lib/firebase-admin";
 import { followPersonDocId } from "@/lib/person-tracking";
+import { getEffectiveNickname } from "@/lib/tracking";
 import type { Circle, FollowedPerson } from "@/lib/types";
 
 export async function GET(
@@ -59,7 +60,7 @@ export async function GET(
       followers.push({
         id: docSnap.id,
         ownerId: data.ownerId,
-        ownerName: memberProfile?.displayName || data.ownerName,
+        ownerName: getEffectiveNickname(memberProfile, data.ownerName),
         ownerPhotoURL: memberProfile?.photoURL || "",
         personId: data.personId,
         name: data.name,

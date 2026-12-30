@@ -21,6 +21,7 @@ import {
   ListChecks,
   LogOut,
   Moon,
+  Pencil,
   Settings,
   Sun,
   Users,
@@ -30,9 +31,19 @@ import { useApp } from "./AppProvider";
 import { OnboardingWizard } from "./OnboardingWizard";
 import { SearchAutocomplete } from "./SearchAutocomplete";
 import { SignInModal } from "./SignInModal";
-import { markAllNotificationsRead, markNotificationRead } from "@/lib/firestore-actions";
+import {
+  markAllNotificationsRead,
+  markNotificationRead,
+  updateUserPreferences,
+} from "@/lib/firestore-actions";
 import { SUPPORTED_LOCALES, type I18nKey } from "@/lib/i18n";
-import { formatRelativeTime, tmdbImageUrl } from "@/lib/tracking";
+import {
+  formatRelativeTime,
+  getEffectiveNickname,
+  NICKNAME_MAX_LENGTH,
+  NICKNAME_MIN_LENGTH,
+  tmdbImageUrl,
+} from "@/lib/tracking";
 
 const DESKTOP_NAV_ITEMS: { href: string; labelKey: I18nKey; icon: React.ComponentType<{ size?: number }> }[] = [
   { href: "/", labelKey: "nav.home", icon: Home },
@@ -88,6 +99,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [circleMenuOpen, setCircleMenuOpen] = useState(false);
   const [langMenuOpen, setLangMenuOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [editingNickname, setEditingNickname] = useState(false);
+  const [nicknameDraft, setNicknameDraft] = useState("");
+  const [savingNickname, setSavingNickname] = useState(false);
+  const [nicknameErr, setNicknameErr] = useState<string | null>(null);
   const bellRef = useRef<HTMLDivElement | null>(null);
   const circleRef = useRef<HTMLDivElement | null>(null);
   const langRef = useRef<HTMLDivElement | null>(null);
@@ -98,7 +113,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setCircleMenuOpen(false);
     setLangMenuOpen(false);
     setUserMenuOpen(false);
+    setEditingNickname(false);
   }, [pathname]);
+
+  useEffect(() => {
+    if (!userMenuOpen) {
+      setEditingNickname(false);
+      setNicknameErr(null);
+    }
+  }, [userMenuOpen]);
 
   useEffect(() => {
     if (!bellOpen && !circleMenuOpen && !langMenuOpen && !userMenuOpen) return;
@@ -131,6 +154,31 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [bellOpen, circleMenuOpen, langMenuOpen, userMenuOpen]);
+
+  const effectiveNickname = getEffectiveNickname(
+    profile || { displayName: firebaseUser?.displayName || firebaseUser?.email?.split("@")[0] },
+    firebaseUser?.email || "Account"
+  );
+
+  const handleSaveMenuNickname = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!profile) return;
+    const cleaned = nicknameDraft.trim().replace(/\s+/g, " ");
+    if (cleaned.length < NICKNAME_MIN_LENGTH || cleaned.length > NICKNAME_MAX_LENGTH) {
+      setNicknameErr(t("nickname.tooShort"));
+      return;
+    }
+    setSavingNickname(true);
+    setNicknameErr(null);
+    try {
+      await updateUserPreferences(profile.uid, { nickname: cleaned });
+      setEditingNickname(false);
+    } catch (err) {
+      setNicknameErr(err instanceof Error ? err.message : t("nickname.tooShort"));
+    } finally {
+      setSavingNickname(false);
+    }
+  };
 
   const handleRedeem = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -444,18 +492,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   }}
                   aria-haspopup="menu"
                   aria-expanded={userMenuOpen}
-                  aria-label={profile?.displayName || firebaseUser.email || "Account"}
-                  title={profile?.displayName || firebaseUser.email || "Account"}
+                  aria-label={effectiveNickname}
+                  title={effectiveNickname}
                 >
                   {profile?.photoURL || firebaseUser.photoURL ? (
                     <img
                       src={profile?.photoURL || firebaseUser.photoURL || ""}
-                      alt={profile?.displayName || "Profile"}
+                      alt={effectiveNickname}
                       className="avatar-img"
                     />
                   ) : (
                     <span className="avatar-fallback">
-                      {(profile?.displayName || firebaseUser.email || "U")[0].toUpperCase()}
+                      {effectiveNickname[0]?.toUpperCase() || "U"}
                     </span>
                   )}
                 </button>
@@ -463,54 +511,120 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 {userMenuOpen && (
                   <div className="circle-switcher-menu user-menu" role="menu">
                     <div className="user-menu-profile">
-                      <span className="user-menu-name">
-                        {profile?.displayName || firebaseUser.displayName || firebaseUser.email}
-                      </span>
+                      <span className="user-menu-name">{effectiveNickname}</span>
                       {firebaseUser.email && (
                         <span className="user-menu-email">{firebaseUser.email}</span>
                       )}
                     </div>
 
-                    <div className="circle-switcher-list">
-                      <Link
-                        href="/circle"
-                        role="menuitem"
-                        className="circle-switcher-item user-menu-item"
-                        onClick={() => setUserMenuOpen(false)}
-                      >
-                        <Settings size={15} />
-                        <span>{t("header.preferences")}</span>
-                      </Link>
+                    {editingNickname && profile ? (
+                      <form onSubmit={handleSaveMenuNickname} className="user-menu-nick-form">
+                        <label htmlFor="header-nickname-input" className="user-menu-nick-label">
+                          {t("nickname.label")}
+                        </label>
+                        <input
+                          id="header-nickname-input"
+                          type="text"
+                          className="input"
+                          style={{ height: 34, fontSize: "0.86rem" }}
+                          value={nicknameDraft}
+                          minLength={NICKNAME_MIN_LENGTH}
+                          maxLength={NICKNAME_MAX_LENGTH}
+                          placeholder={t("nickname.placeholder")}
+                          autoFocus
+                          onChange={(e) => {
+                            setNicknameDraft(e.target.value);
+                            setNicknameErr(null);
+                          }}
+                          required
+                        />
+                        {nicknameErr && (
+                          <span className="form-error" style={{ fontSize: "0.74rem", margin: 0 }}>
+                            {nicknameErr}
+                          </span>
+                        )}
+                        <div className="row-wrap" style={{ gap: 6, justifyContent: "flex-end" }}>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            style={{ height: 30, padding: "0 10px" }}
+                            onClick={() => {
+                              setEditingNickname(false);
+                              setNicknameErr(null);
+                            }}
+                          >
+                            {t("common.cancel")}
+                          </button>
+                          <button
+                            type="submit"
+                            id="header-save-nickname-btn"
+                            className="btn btn-primary btn-sm"
+                            style={{ height: 30, padding: "0 10px" }}
+                            disabled={savingNickname}
+                          >
+                            {savingNickname ? t("common.saving") : t("common.save")}
+                          </button>
+                        </div>
+                      </form>
+                    ) : (
+                      <div className="circle-switcher-list">
+                        {profile && (
+                          <button
+                            type="button"
+                            id="user-menu-edit-nickname-btn"
+                            role="menuitem"
+                            className="circle-switcher-item user-menu-item"
+                            onClick={() => {
+                              setNicknameDraft(effectiveNickname);
+                              setNicknameErr(null);
+                              setEditingNickname(true);
+                            }}
+                          >
+                            <Pencil size={15} />
+                            <span>{t("nickname.edit")}</span>
+                          </button>
+                        )}
 
-                      <button
-                        type="button"
-                        id="theme-toggle-btn"
-                        role="menuitem"
-                        className="circle-switcher-item user-menu-item"
-                        onClick={toggleTheme}
-                      >
-                        {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
-                        <span>
-                          {theme === "dark" ? t("header.themeLight") : t("header.themeDark")}
-                        </span>
-                      </button>
+                        <Link
+                          href="/circle"
+                          role="menuitem"
+                          className="circle-switcher-item user-menu-item"
+                          onClick={() => setUserMenuOpen(false)}
+                        >
+                          <Settings size={15} />
+                          <span>{t("header.preferences")}</span>
+                        </Link>
 
-                      <div className="user-menu-divider" role="separator" />
+                        <button
+                          type="button"
+                          id="theme-toggle-btn"
+                          role="menuitem"
+                          className="circle-switcher-item user-menu-item"
+                          onClick={toggleTheme}
+                        >
+                          {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
+                          <span>
+                            {theme === "dark" ? t("header.themeLight") : t("header.themeDark")}
+                          </span>
+                        </button>
 
-                      <button
-                        type="button"
-                        id="sign-out-btn"
-                        role="menuitem"
-                        className="circle-switcher-item user-menu-item danger"
-                        onClick={() => {
-                          setUserMenuOpen(false);
-                          void signOut();
-                        }}
-                      >
-                        <LogOut size={15} />
-                        <span>{t("header.signOut")}</span>
-                      </button>
-                    </div>
+                        <div className="user-menu-divider" role="separator" />
+
+                        <button
+                          type="button"
+                          id="sign-out-btn"
+                          role="menuitem"
+                          className="circle-switcher-item user-menu-item danger"
+                          onClick={() => {
+                            setUserMenuOpen(false);
+                            void signOut();
+                          }}
+                        >
+                          <LogOut size={15} />
+                          <span>{t("header.signOut")}</span>
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

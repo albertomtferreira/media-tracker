@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { AuthError, getAdminDb, verifyRequestAuth } from "@/lib/firebase-admin";
 import { dispatchNotification } from "@/lib/notifications-server";
-import { entryDocId } from "@/lib/tracking";
+import { entryDocId, getEffectiveNickname } from "@/lib/tracking";
 import type {
   MediaEntry,
   MediaType,
@@ -129,14 +129,15 @@ export async function POST(request: Request) {
           }
           const safeEntryPoster =
             typeof entry.posterPath === "string" ? entry.posterPath.slice(0, 300) : "";
+          const actorNick = getEffectiveNickname(actor);
           const res = await dispatchNotification({
             recipientId: entry.ownerId,
             category: "friend_review",
-            title: `${actor.displayName} on ${title}`,
-            body: `${actor.displayName} ${verb} for ${title}.`,
+            title: `${actorNick} on ${title}`,
+            body: `${actorNick} ${verb} for ${title}.`,
             url: `/title/${mediaType}/${tmdbId}`,
             posterPath: posterPath || safeEntryPoster,
-            actorName: actor.displayName,
+            actorName: actorNick,
             tmdbId,
             mediaType,
           });
@@ -195,6 +196,7 @@ export async function POST(request: Request) {
         typeof storedItem.posterPath === "string" ? storedItem.posterPath.slice(0, 300) : "";
 
       let notified = 0;
+      const actorNick = getEffectiveNickname(actor);
       await Promise.all(
         list.memberIds
           .filter((uid) => uid !== actor.uid && circleMemberSet.has(uid))
@@ -203,10 +205,10 @@ export async function POST(request: Request) {
               recipientId: uid,
               category: "shared_list",
               title: `Added to ${list.name}`,
-              body: `${actor.displayName} added "${title}" to ${list.name}.`,
+              body: `${actorNick} added "${title}" to ${list.name}.`,
               url: `/lists/${listSnap.id}`,
               posterPath,
-              actorName: actor.displayName,
+              actorName: actorNick,
               tmdbId,
               mediaType,
             });
@@ -246,6 +248,7 @@ export async function POST(request: Request) {
       const circleMemberSet = new Set(circleMembers);
 
       let notified = 0;
+      const actorNick = getEffectiveNickname(actor);
       await Promise.all(
         list.memberIds
           .filter((uid) => uid !== actor.uid && circleMemberSet.has(uid))
@@ -254,9 +257,9 @@ export async function POST(request: Request) {
               recipientId: uid,
               category: "shared_list",
               title: `New shared list: ${list.name}`,
-              body: `${actor.displayName} invited you to the collaborative list "${list.name}".`,
+              body: `${actorNick} invited you to the collaborative list "${list.name}".`,
               url: `/lists/${listSnap.id}`,
-              actorName: actor.displayName,
+              actorName: actorNick,
             });
             if (res.created) notified += 1;
           })

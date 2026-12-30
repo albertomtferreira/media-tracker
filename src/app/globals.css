@@ -2130,6 +2130,21 @@ textarea {
   color: var(--crimson);
 }
 
+.user-menu-nick-form {
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.user-menu-nick-label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink-muted);
+}
+
 .circle-switcher-head {
   padding: 9px 12px 7px;
   font-size: 0.72rem;

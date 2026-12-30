@@ -49,7 +49,13 @@ import {
   unsubscribeCurrentDevice,
 } from "@/lib/push-client";
 import { getLocaleNativeName, SUPPORTED_LOCALES } from "@/lib/i18n";
-import { STREAMING_REGIONS, tmdbImageUrl } from "@/lib/tracking";
+import {
+  getEffectiveNickname,
+  NICKNAME_MAX_LENGTH,
+  NICKNAME_MIN_LENGTH,
+  STREAMING_REGIONS,
+  tmdbImageUrl,
+} from "@/lib/tracking";
 import {
   DEFAULT_NOTIFICATION_PREFS,
   type CircleInvite,
@@ -77,7 +83,7 @@ export default function CirclePage() {
   } = useApp();
 
   // Profile & notification preferences
-  const [displayName, setDisplayName] = useState("");
+  const [nickname, setNickname] = useState("");
   const [region, setRegion] = useState("GB");
   const [selectedServices, setSelectedServices] = useState<number[]>([]);
   const [notifPrefs, setNotifPrefs] = useState<NotificationPrefs>(DEFAULT_NOTIFICATION_PREFS);
@@ -158,7 +164,7 @@ export default function CirclePage() {
 
   useEffect(() => {
     if (profile) {
-      setDisplayName(profile.displayName);
+      setNickname(getEffectiveNickname(profile, ""));
       setRegion(profile.region || "GB");
       setSelectedServices(profile.streamingServiceIds || []);
       setNotifPrefs({
@@ -261,12 +267,17 @@ export default function CirclePage() {
   const handleSavePrefs = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!profile) return;
+    const cleanedNick = nickname.trim().replace(/\s+/g, " ");
+    if (cleanedNick.length < NICKNAME_MIN_LENGTH || cleanedNick.length > NICKNAME_MAX_LENGTH) {
+      setPrefError(t("nickname.tooShort"));
+      return;
+    }
     setSavingPrefs(true);
     setPrefSaved(false);
     setPrefError(null);
     try {
       await updateUserPreferences(profile.uid, {
-        displayName,
+        nickname: cleanedNick,
         region,
         language: locale,
         streamingServiceIds: selectedServices,
@@ -852,6 +863,7 @@ export default function CirclePage() {
                     const isSelf = member.uid === profile?.uid;
                     const canManageMember = isActiveCircleAdmin && !isOwner && !isSelf;
                     const busy = memberBusyUid === member.uid;
+                    const memberName = getEffectiveNickname(member);
 
                     return (
                       <div key={member.uid} className="friend-card">
@@ -860,17 +872,17 @@ export default function CirclePage() {
                             {member.photoURL ? (
                               <img
                                 src={member.photoURL}
-                                alt={member.displayName}
+                                alt={memberName}
                                 className="avatar-img"
                               />
                             ) : (
                               <span className="avatar-fallback">
-                                {member.displayName[0]?.toUpperCase() || "M"}
+                                {memberName[0]?.toUpperCase() || "M"}
                               </span>
                             )}
                             <div>
                               <div>
-                                {member.displayName} {isSelf ? "(You)" : ""}
+                                {memberName} {isSelf ? "(You)" : ""}
                               </div>
                               <div className="muted" style={{ fontSize: "0.78rem", fontWeight: 400 }}>
                                 Streaming region: {member.region || "GB"}
@@ -932,8 +944,8 @@ export default function CirclePage() {
                                     type="button"
                                     className="icon-btn"
                                     disabled={busy}
-                                    title={`Remove ${member.displayName} from ${activeCircle.name}`}
-                                    aria-label={`Remove ${member.displayName}`}
+                                    title={`Remove ${memberName} from ${activeCircle.name}`}
+                                    aria-label={`Remove ${memberName}`}
                                     onClick={() => setConfirmRemoveUid(member.uid)}
                                   >
                                     <UserMinus size={14} />
@@ -1336,20 +1348,26 @@ export default function CirclePage() {
             </h2>
             <form onSubmit={handleSavePrefs} className="stack-md">
               <div className="stack-sm" style={{ gap: 6 }}>
-                <label htmlFor="pref-display-name" style={{ fontSize: "0.84rem", fontWeight: 600 }}>
-                  Display Name
+                <label htmlFor="pref-nickname" style={{ fontSize: "0.84rem", fontWeight: 600 }}>
+                  {t("nickname.label")}
                 </label>
                 <input
-                  id="pref-display-name"
+                  id="pref-nickname"
                   className="input"
-                  value={displayName}
-                  maxLength={80}
+                  value={nickname}
+                  minLength={NICKNAME_MIN_LENGTH}
+                  maxLength={NICKNAME_MAX_LENGTH}
+                  placeholder={t("nickname.placeholder")}
                   onChange={(e) => {
-                    setDisplayName(e.target.value);
+                    setNickname(e.target.value);
                     setPrefSaved(false);
+                    setPrefError(null);
                   }}
                   required
                 />
+                <span className="muted" style={{ fontSize: "0.76rem" }}>
+                  {t("nickname.hint")}
+                </span>
               </div>
 
               <div className="stack-sm" style={{ gap: 6 }}>

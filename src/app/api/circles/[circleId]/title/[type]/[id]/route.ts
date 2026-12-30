@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { AuthError, getAdminDb, verifyRequestAuth } from "@/lib/firebase-admin";
-import { entryDocId } from "@/lib/tracking";
+import { entryDocId, getEffectiveNickname } from "@/lib/tracking";
 import type { Circle, MediaEntry, MediaType } from "@/lib/types";
 
 export async function GET(
@@ -61,7 +61,7 @@ export async function GET(
       entries.push({
         id: docSnap.id,
         ownerId: data.ownerId,
-        ownerName: memberProfile?.displayName || data.ownerName,
+        ownerName: getEffectiveNickname(memberProfile, data.ownerName),
         ownerPhotoURL: memberProfile?.photoURL || "",
         tmdbId: data.tmdbId,
         mediaType: data.mediaType,

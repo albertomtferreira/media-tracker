@@ -23,7 +23,10 @@ import {
   computeTvProgressFromEpisodes,
   episodeKey,
   formatEpisodeLabel,
+  getEffectiveNickname,
   isRegularSeasonEpisodeKey,
+  NICKNAME_MAX_LENGTH,
+  NICKNAME_MIN_LENGTH,
   tmdbImageUrl,
   todayIsoDate,
 } from "@/lib/tracking";
@@ -59,6 +62,23 @@ export default function HomePage() {
   const [forYouLoading, setForYouLoading] = useState(false);
   const [forYouOnMyServices, setForYouOnMyServices] = useState(false);
   const [dismissingBanner, setDismissingBanner] = useState(false);
+
+  const [nicknamePromptDismissed, setNicknamePromptDismissed] = useState(true);
+  const [nicknameInput, setNicknameInput] = useState("");
+  const [savingNickname, setSavingNickname] = useState(false);
+  const [nicknameError, setNicknameError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!profile) return;
+    setNicknameInput(getEffectiveNickname(profile, ""));
+    try {
+      const dismissed =
+        window.localStorage.getItem(`mt-nickname-prompt-dismissed-${profile.uid}`) === "1";
+      setNicknamePromptDismissed(dismissed);
+    } catch {
+      setNicknamePromptDismissed(false);
+    }
+  }, [profile?.uid, profile?.nickname]);
 
   const hasUserServices = Boolean(
     profile?.streamingServiceIds && profile.streamingServiceIds.length > 0
@@ -353,6 +373,9 @@ export default function HomePage() {
   const showExistingUserSetupBanner =
     !profile.onboardingCompleted && !profile.onboardingDismissed;
 
+  const showNicknamePromptBanner =
+    !showExistingUserSetupBanner && !profile.nickname && !nicknamePromptDismissed;
+
   const handleDismissBanner = async () => {
     setDismissingBanner(true);
     try {
@@ -362,11 +385,39 @@ export default function HomePage() {
     }
   };
 
+  const handleDismissNicknamePrompt = () => {
+    setNicknamePromptDismissed(true);
+    try {
+      window.localStorage.setItem(`mt-nickname-prompt-dismissed-${profile.uid}`, "1");
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const handleSaveInlineNickname = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = nicknameInput.trim().replace(/\s+/g, " ");
+    if (cleaned.length < NICKNAME_MIN_LENGTH || cleaned.length > NICKNAME_MAX_LENGTH) {
+      setNicknameError(t("nickname.tooShort"));
+      return;
+    }
+    setSavingNickname(true);
+    setNicknameError(null);
+    try {
+      await updateUserPreferences(profile.uid, { nickname: cleaned });
+      handleDismissNicknamePrompt();
+    } catch (err) {
+      setNicknameError(err instanceof Error ? err.message : t("nickname.tooShort"));
+    } finally {
+      setSavingNickname(false);
+    }
+  };
+
   return (
     <div>
       <div className="page-header">
         <div>
-          <h1>{t("home.welcomeBack", { name: profile.displayName.split(" ")[0] })}</h1>
+          <h1>{t("home.welcomeBack", { name: getEffectiveNickname(profile) })}</h1>
           <p className="page-subtitle">{t("home.subtitle")}</p>
         </div>
         <div className="row-wrap" style={{ gap: 8 }}>
@@ -414,6 +465,61 @@ export default function HomePage() {
             </button>
           </div>
         </div>
+      )}
+
+      {showNicknamePromptBanner && (
+        <form
+          onSubmit={handleSaveInlineNickname}
+          className="onboarding-banner"
+          role="region"
+          aria-label={t("nickname.promptTitle")}
+        >
+          <div>
+            <div style={{ fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <Sparkles size={16} style={{ color: "var(--accent)" }} /> {t("nickname.promptTitle")}
+            </div>
+            <p className="muted" style={{ margin: "3px 0 0", fontSize: "0.86rem" }}>
+              {t("nickname.promptBody")}
+            </p>
+            {nicknameError && (
+              <p className="form-error" style={{ margin: "6px 0 0" }} role="alert">
+                {nicknameError}
+              </p>
+            )}
+          </div>
+          <div className="row-wrap" style={{ gap: 8 }}>
+            <input
+              id="home-nickname-input"
+              type="text"
+              className="input"
+              style={{ width: 175, height: 34 }}
+              value={nicknameInput}
+              minLength={NICKNAME_MIN_LENGTH}
+              maxLength={NICKNAME_MAX_LENGTH}
+              placeholder={t("nickname.placeholder")}
+              onChange={(e) => {
+                setNicknameInput(e.target.value);
+                setNicknameError(null);
+              }}
+              required
+            />
+            <button
+              type="submit"
+              id="home-save-nickname-btn"
+              className="btn btn-primary btn-sm"
+              disabled={savingNickname}
+            >
+              {savingNickname ? t("common.saving") : t("nickname.saveBtn")}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={handleDismissNicknamePrompt}
+            >
+              {t("home.dismiss")}
+            </button>
+          </div>
+        </form>
       )}
 
       <div className="dashboard-split">

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { AuthError, getAdminDb, verifyRequestAuth } from "@/lib/firebase-admin";
-import { isRegularSeasonEpisodeKey } from "@/lib/tracking";
+import { getEffectiveNickname, isRegularSeasonEpisodeKey } from "@/lib/tracking";
 import type {
   Circle,
   CircleCompatibilityItem,
@@ -233,7 +233,7 @@ export async function GET(request: Request) {
 
             compatibility.push({
               uid,
-              displayName: memberProfile?.displayName || "Circle member",
+              displayName: getEffectiveNickname(memberProfile, "Circle member"),
               photoURL: memberProfile?.photoURL || "",
               overlapCount,
               ratedOverlapCount,

@@ -11,6 +11,7 @@ import {
   Globe,
   Sparkles,
   Tv,
+  User,
   X,
 } from "lucide-react";
 import { useApp } from "./AppProvider";
@@ -18,7 +19,10 @@ import { updateUserPreferences } from "@/lib/firestore-actions";
 import { SUPPORTED_LOCALES } from "@/lib/i18n";
 import { isPushSupported, subscribeCurrentDevice } from "@/lib/push-client";
 import {
+  getEffectiveNickname,
   MIN_RATING_OPTIONS,
+  NICKNAME_MAX_LENGTH,
+  NICKNAME_MIN_LENGTH,
   PREFERRED_LANGUAGES,
   STREAMING_REGIONS,
   TASTE_GENRES,
@@ -39,6 +43,7 @@ export function OnboardingWizard() {
   const { profile, onboardingOpen, closeOnboarding, locale, setLocale, t } = useApp();
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [nickname, setNickname] = useState("");
   const [region, setRegion] = useState("GB");
   const [selectedServices, setSelectedServices] = useState<number[]>([]);
   const [regionProviders, setRegionProviders] = useState<TmdbProvider[]>([]);
@@ -57,6 +62,7 @@ export function OnboardingWizard() {
   useEffect(() => {
     if (!onboardingOpen || !profile) return;
     setStep(1);
+    setNickname(getEffectiveNickname(profile, ""));
     setRegion(profile.region || "GB");
     setSelectedServices(profile.streamingServiceIds || []);
     setMediaPrefs({ ...DEFAULT_MEDIA_PREFS, ...(profile.mediaPrefs || {}) });
@@ -152,10 +158,19 @@ export function OnboardingWizard() {
   };
 
   const handleFinish = async () => {
+    const cleanedNick = nickname.trim().replace(/\s+/g, " ");
+    if (
+      cleanedNick.length > 0 &&
+      (cleanedNick.length < NICKNAME_MIN_LENGTH || cleanedNick.length > NICKNAME_MAX_LENGTH)
+    ) {
+      setErrorMsg(t("nickname.tooShort"));
+      return;
+    }
     setSaving(true);
     setErrorMsg(null);
     try {
       await updateUserPreferences(profile.uid, {
+        ...(cleanedNick.length >= NICKNAME_MIN_LENGTH ? { nickname: cleanedNick } : {}),
         region,
         language: locale,
         streamingServiceIds: selectedServices,
@@ -224,6 +239,30 @@ export function OnboardingWizard() {
             <p className="muted" style={{ margin: 0, fontSize: "0.88rem" }}>
               {t("onboarding.step1Sub")}
             </p>
+
+            <div className="stack-sm" style={{ gap: 6 }}>
+              <label
+                htmlFor="onboarding-nickname"
+                style={{ fontSize: "0.84rem", fontWeight: 600, display: "inline-flex", alignItems: "center", gap: 6 }}
+              >
+                <User size={14} /> {t("nickname.label")}
+              </label>
+              <input
+                id="onboarding-nickname"
+                type="text"
+                className="input"
+                value={nickname}
+                maxLength={NICKNAME_MAX_LENGTH}
+                placeholder={t("nickname.placeholder")}
+                onChange={(e) => {
+                  setNickname(e.target.value);
+                  setErrorMsg(null);
+                }}
+              />
+              <span className="muted" style={{ fontSize: "0.76rem" }}>
+                {t("nickname.hint")}
+              </span>
+            </div>
 
             <div className="stack-sm" style={{ gap: 6 }}>
               <div

@@ -26,7 +26,12 @@ import {
 } from "firebase/firestore";
 import { useApp } from "@/components/AppProvider";
 import { db } from "@/lib/firebase-client";
-import { TASTE_GENRES, tmdbImageUrl } from "@/lib/tracking";
+import {
+  getEffectiveNickname,
+  resolveMemberName,
+  TASTE_GENRES,
+  tmdbImageUrl,
+} from "@/lib/tracking";
 import type {
   CirclePoll,
   MediaType,
@@ -325,7 +330,7 @@ export default function WatchTonightPage() {
                         onClick={() => toggleParticipant(m.uid)}
                       >
                         {selected && <Check size={12} />}
-                        {m.displayName} {isSelf ? "(You)" : ""}
+                        {getEffectiveNickname(m)} {isSelf ? "(You)" : ""}
                       </button>
                     );
                   })}
@@ -640,7 +645,12 @@ export default function WatchTonightPage() {
                               {poll.title}
                             </div>
                             <div className="muted" style={{ fontSize: "0.75rem" }}>
-                              {poll.createdByName} · {totalVotes}{" "}
+                              {resolveMemberName(
+                                activeCircle.memberProfiles,
+                                poll.createdBy,
+                                poll.createdByName
+                              )}{" "}
+                              · {totalVotes}{" "}
                               {totalVotes === 1 ? t("tonight.vote") : t("tonight.votes")}
                             </div>
                           </div>
@@ -690,8 +700,8 @@ export default function WatchTonightPage() {
                                 : 0;
                             const isLeader = topVotes > 0 && opt.voterIds.length === topVotes;
                             const voterNames = opt.voterIds
-                              .map(
-                                (u) => activeCircle.memberProfiles?.[u]?.displayName || "Member"
+                              .map((u) =>
+                                resolveMemberName(activeCircle.memberProfiles, u, "Member")
                               )
                               .join(", ");
 

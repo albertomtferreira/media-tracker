@@ -12,7 +12,7 @@ import {
 } from "firebase/firestore";
 import { auth, db, handleFirestoreError, OperationType } from "./firebase-client";
 import { followPersonDocId } from "./person-tracking";
-import { entryDocId, todayIsoDate } from "./tracking";
+import { entryDocId, getEffectiveNickname, todayIsoDate } from "./tracking";
 import type {
   ActivityAction,
   Circle,
@@ -163,7 +163,7 @@ export async function saveMediaEntry(params: {
 
   const payload: Record<string, unknown> = {
     ownerId: params.profile.uid,
-    ownerName: params.profile.displayName,
+    ownerName: getEffectiveNickname(params.profile),
     ownerPhotoURL: params.profile.photoURL || "",
     tmdbId: params.tmdbId,
     mediaType: params.mediaType,
@@ -304,6 +304,7 @@ export async function savePrivateNote(params: {
 export async function updateUserPreferences(
   _uid: string,
   updates: {
+    nickname?: string;
     displayName?: string;
     region?: string;
     language?: import("./types").AppLocale;
@@ -420,7 +421,7 @@ export async function addItemToSharedList(params: {
         releaseYear: params.releaseYear || "",
         tmdbRating: typeof params.tmdbRating === "number" ? params.tmdbRating : 0,
         addedBy: params.profile.uid,
-        addedByName: params.profile.displayName,
+        addedByName: getEffectiveNickname(params.profile),
         addedAt: now,
       } satisfies Omit<SharedListItem, "id">);
     }

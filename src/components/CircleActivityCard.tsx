@@ -27,6 +27,7 @@ import {
 import {
   ACTIVITY_REACTIONS,
   formatRelativeTime,
+  resolveMemberName,
   tmdbImageUrl,
 } from "@/lib/tracking";
 import type { ActivityComment, ActivityEvent } from "@/lib/types";
@@ -64,7 +65,7 @@ interface CircleActivityCardProps {
 }
 
 export function CircleActivityCard({ ev, circleId }: CircleActivityCardProps) {
-  const { profile, isActiveCircleAdmin, locale, t } = useApp();
+  const { profile, circles, activeCircle, isActiveCircleAdmin, locale, t } = useApp();
 
   const [pickerOpen, setPickerOpen] = useState(false);
   const [threadOpen, setThreadOpen] = useState(false);
@@ -74,6 +75,9 @@ export function CircleActivityCard({ ev, circleId }: CircleActivityCardProps) {
   const [postingReply, setPostingReply] = useState(false);
   const [reactingEmoji, setReactingEmoji] = useState<string | null>(null);
   const [deletingSelf, setDeletingSelf] = useState(false);
+
+  const memberProfiles =
+    circles.find((c) => c.id === circleId)?.memberProfiles || activeCircle?.memberProfiles;
 
   // Attach live listener on comments ONLY when user expands this thread
   useEffect(() => {
@@ -114,6 +118,8 @@ export function CircleActivityCard({ ev, circleId }: CircleActivityCardProps) {
 
   const canDeleteActivity =
     Boolean(profile) && (ev.actorId === profile?.uid || isActiveCircleAdmin);
+
+  const liveActorName = resolveMemberName(memberProfiles, ev.actorId, ev.actorName);
 
   const handleToggleReaction = async (emoji: string) => {
     if (!profile) return;
@@ -161,7 +167,7 @@ export function CircleActivityCard({ ev, circleId }: CircleActivityCardProps) {
           )}
           <div className="activity-body">
             <div>
-              <strong>{ev.actorName}</strong> {describeActivity(ev, t)}{" "}
+              <strong>{liveActorName}</strong> {describeActivity(ev, t)}{" "}
               <strong style={{ color: "var(--accent)" }}>{ev.title}</strong>
             </div>
             <div className="activity-time row-wrap" style={{ gap: 8 }}>
@@ -198,7 +204,7 @@ export function CircleActivityCard({ ev, circleId }: CircleActivityCardProps) {
           const uids = reactionsMap[emoji] || [];
           const mine = Boolean(profile && uids.includes(profile.uid));
           const tooltipNames = uids
-            .map((uid) => reactionNames[uid] || "Member")
+            .map((uid) => resolveMemberName(memberProfiles, uid, reactionNames[uid] || "Member"))
             .join(", ");
           return (
             <button
@@ -271,10 +277,15 @@ export function CircleActivityCard({ ev, circleId }: CircleActivityCardProps) {
                   (c.authorId === profile?.uid ||
                     ev.actorId === profile?.uid ||
                     isActiveCircleAdmin);
+                const liveAuthorName = resolveMemberName(
+                  memberProfiles,
+                  c.authorId,
+                  c.authorName
+                );
                 return (
                   <div key={c.id} className="activity-reply-item">
                     <div className="activity-reply-body">
-                      <span style={{ fontWeight: 600 }}>{c.authorName}</span>{" "}
+                      <span style={{ fontWeight: 600 }}>{liveAuthorName}</span>{" "}
                       <span>{c.text}</span>
                       <span className="muted" style={{ marginLeft: 6, fontSize: "0.72rem" }}>
                         {formatRelativeTime(c.createdAt, locale)}
