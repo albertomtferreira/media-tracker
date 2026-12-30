@@ -57,6 +57,12 @@ service cloud.firestore {
         && subId[request.auth.uid.size() + 1:subId.size()].matches('^[a-f0-9]{20}$');
     }
 
+    function isOwnFollowId(followId) {
+      return followId.size() > request.auth.uid.size() + 1
+        && followId[0:request.auth.uid.size() + 1] == request.auth.uid + '_'
+        && followId[request.auth.uid.size() + 1:followId.size()].matches('^[0-9]+$');
+    }
+
     function isSharedListMember(listId) {
       return isCircleMember()
         && exists(/databases/$(database)/documents/sharedLists/$(listId))
@@ -97,14 +103,15 @@ service cloud.firestore {
     function isValidNotificationPrefs(val) {
       return val is map
         && val.keys().hasAll(['pushEnabled', 'episodes', 'premieres', 'streaming', 'sharedLists', 'friendReviews', 'invites'])
-        && val.keys().hasOnly(['pushEnabled', 'episodes', 'premieres', 'streaming', 'sharedLists', 'friendReviews', 'invites'])
+        && val.keys().hasOnly(['pushEnabled', 'episodes', 'premieres', 'streaming', 'sharedLists', 'friendReviews', 'invites', 'followedPeople'])
         && val.pushEnabled is bool
         && val.episodes is bool
         && val.premieres is bool
         && val.streaming is bool
         && val.sharedLists is bool
         && val.friendReviews is bool
-        && val.invites is bool;
+        && val.invites is bool
+        && (!('followedPeople' in val) || val.followedPeople is bool);
     }
 
     function isValidNextEpisode(val) {
@@ -398,6 +405,23 @@ service cloud.firestore {
         && (
           (resource != null && resource.data.ownerId == request.auth.uid)
           || (resource == null && isOwnPushSubId(subId))
+        );
+    }
+
+    match /followedPeople/{followId} {
+      allow get, list: if isCircleMember();
+      allow create: if false;
+      allow update: if isCircleMember()
+        && resource.data.ownerId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['muted', 'updatedAt'])
+        && 'muted' in request.resource.data
+        && request.resource.data.muted is bool
+        && 'updatedAt' in request.resource.data
+        && isIsoTimestamp(request.resource.data.updatedAt);
+      allow delete: if isCircleMember()
+        && (
+          (resource != null && resource.data.ownerId == request.auth.uid)
+          || (resource == null && isOwnFollowId(followId))
         );
     }
   }

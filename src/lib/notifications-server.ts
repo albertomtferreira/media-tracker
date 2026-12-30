@@ -66,6 +66,8 @@ export function isCategoryEnabled(
       return merged.friendReviews;
     case "invite":
       return merged.invites;
+    case "person_release":
+      return merged.followedPeople ?? true;
     default:
       return true;
   }

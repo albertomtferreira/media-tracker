@@ -21,6 +21,7 @@ import { auth, db, handleFirestoreError, OperationType } from "@/lib/firebase-cl
 import type {
   ActivityEvent,
   AppNotification,
+  FollowedPerson,
   MediaEntry,
   PushSubscriptionDoc,
   SharedList,
@@ -34,6 +35,7 @@ interface AppContextValue {
   needsInvite: boolean;
   circleMembers: UserProfile[];
   myEntries: MediaEntry[];
+  followedPeople: FollowedPerson[];
   sharedLists: SharedList[];
   recentActivity: ActivityEvent[];
   notifications: AppNotification[];
@@ -60,6 +62,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [needsInvite, setNeedsInvite] = useState(false);
   const [circleMembers, setCircleMembers] = useState<UserProfile[]>([]);
   const [myEntries, setMyEntries] = useState<MediaEntry[]>([]);
+  const [followedPeople, setFollowedPeople] = useState<FollowedPerson[]>([]);
   const [sharedLists, setSharedLists] = useState<SharedList[]>([]);
   const [recentActivity, setRecentActivity] = useState<ActivityEvent[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
@@ -136,6 +139,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setNeedsInvite(false);
         setCircleMembers([]);
         setMyEntries([]);
+        setFollowedPeople([]);
         setSharedLists([]);
         setRecentActivity([]);
         setNotifications([]);
@@ -248,6 +252,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       )
     );
 
+    unsubs.push(
+      onSnapshot(
+        query(
+          collection(db, "followedPeople"),
+          where("ownerId", "==", firebaseUser.uid)
+        ),
+        (snap) => {
+          const people = snap.docs
+            .map((d) => ({ id: d.id, ...(d.data() as Omit<FollowedPerson, "id">) }))
+            .sort((a, b) => a.name.localeCompare(b.name));
+          setFollowedPeople(people);
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, "followedPeople")
+      )
+    );
+
     return () => {
       for (const unsub of unsubs) {
         unsub();
@@ -351,6 +371,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       needsInvite,
       circleMembers,
       myEntries,
+      followedPeople,
       sharedLists,
       recentActivity,
       notifications,
@@ -374,6 +395,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       needsInvite,
       circleMembers,
       myEntries,
+      followedPeople,
       sharedLists,
       recentActivity,
       notifications,

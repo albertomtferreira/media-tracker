@@ -60,6 +60,7 @@ export default function HomePage() {
     authLoading,
     profile,
     myEntries,
+    followedPeople,
     recentActivity,
     signInWithGoogle,
   } = useApp();
@@ -109,6 +110,43 @@ export default function HomePage() {
     () => myEntries.filter((e) => e.status === "want_to_watch").slice(0, 6),
     [myEntries]
   );
+
+  const upcomingFromFollowed = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        tmdbId: number;
+        mediaType: "movie" | "tv";
+        title: string;
+        posterPath: string;
+        releaseDate: string;
+        people: string[];
+      }
+    >();
+    for (const fp of followedPeople) {
+      for (const item of fp.upcomingTitles || []) {
+        const key = `${item.mediaType}_${item.tmdbId}`;
+        const existing = map.get(key);
+        if (existing) {
+          if (!existing.people.includes(fp.name)) {
+            existing.people.push(fp.name);
+          }
+        } else {
+          map.set(key, {
+            tmdbId: item.tmdbId,
+            mediaType: item.mediaType,
+            title: item.title,
+            posterPath: item.posterPath,
+            releaseDate: item.releaseDate,
+            people: [fp.name],
+          });
+        }
+      }
+    }
+    return Array.from(map.values())
+      .sort((a, b) => a.releaseDate.localeCompare(b.releaseDate))
+      .slice(0, 6);
+  }, [followedPeople]);
 
   const handleQuickMarkNextEpisode = async (entry: MediaEntry) => {
     if (!profile || !entry.nextEpisode) return;
@@ -405,6 +443,33 @@ export default function HomePage() {
               </div>
             )}
           </section>
+
+          {/* Upcoming from People You Follow */}
+          {upcomingFromFollowed.length > 0 && (
+            <section className="section-block">
+              <div className="section-head">
+                <h2>
+                  <Sparkles size={18} /> Upcoming from People You Follow
+                </h2>
+                <Link href="/library?tab=following" className="section-link">
+                  Manage Following ({followedPeople.length})
+                </Link>
+              </div>
+              <div className="poster-grid">
+                {upcomingFromFollowed.map((item) => (
+                  <MediaCard
+                    key={`upcoming-${item.mediaType}-${item.tmdbId}`}
+                    tmdbId={item.tmdbId}
+                    mediaType={item.mediaType}
+                    title={item.title}
+                    posterPath={item.posterPath}
+                    releaseYear={item.releaseDate.slice(0, 4)}
+                    subtitle={`${item.releaseDate} · ${item.people.slice(0, 2).join(", ")}`}
+                  />
+                ))}
+              </div>
+            </section>
+          )}
 
           {/* Want to Watch Preview */}
           {wantToWatchPreview.length > 0 && (

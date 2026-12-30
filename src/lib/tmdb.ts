@@ -571,6 +571,7 @@ export async function getTmdbPersonDetail(personId: number): Promise<TmdbPersonD
     vote_average?: number;
     vote_count?: number;
     popularity?: number;
+    genre_ids?: number[];
     character?: string;
     job?: string;
     department?: string;
@@ -597,7 +598,7 @@ export async function getTmdbPersonDetail(personId: number): Promise<TmdbPersonD
   for (const item of raw.combined_credits?.cast || []) {
     if (item.media_type !== "movie" && item.media_type !== "tv") continue;
     const key = `${item.media_type}_${item.id}`;
-    const rawDate = item.media_type === "movie" ? item.release_date : item.first_air_date;
+    const rawDate = (item.media_type === "movie" ? item.release_date : item.first_air_date) || "";
     const existing = castMap.get(key);
     if (!existing) {
       castMap.set(key, {
@@ -607,9 +608,12 @@ export async function getTmdbPersonDetail(personId: number): Promise<TmdbPersonD
         overview: item.overview || "",
         posterPath: item.poster_path || null,
         backdropPath: item.backdrop_path || null,
+        releaseDate: rawDate,
         releaseYear: rawDate ? rawDate.slice(0, 4) : "",
         tmdbRating: Number((item.vote_average || 0).toFixed(1)),
         popularity: item.popularity || 0,
+        genreIds: item.genre_ids || [],
+        character: item.character || "",
         roleLabel: item.character ? `as ${item.character}` : "Cast",
         creditKind: "cast",
       });
@@ -620,7 +624,7 @@ export async function getTmdbPersonDetail(personId: number): Promise<TmdbPersonD
   for (const item of raw.combined_credits?.crew || []) {
     if (item.media_type !== "movie" && item.media_type !== "tv") continue;
     const key = `${item.media_type}_${item.id}`;
-    const rawDate = item.media_type === "movie" ? item.release_date : item.first_air_date;
+    const rawDate = (item.media_type === "movie" ? item.release_date : item.first_air_date) || "";
     const job = item.job || item.department || "Crew";
     const existing = crewMap.get(key);
     if (existing) {
@@ -638,9 +642,11 @@ export async function getTmdbPersonDetail(personId: number): Promise<TmdbPersonD
         overview: item.overview || "",
         posterPath: item.poster_path || null,
         backdropPath: item.backdrop_path || null,
+        releaseDate: rawDate,
         releaseYear: rawDate ? rawDate.slice(0, 4) : "",
         tmdbRating: Number((item.vote_average || 0).toFixed(1)),
         popularity: item.popularity || 0,
+        genreIds: item.genre_ids || [],
         roleLabel: job,
         creditKind: "crew",
         jobs: [job],

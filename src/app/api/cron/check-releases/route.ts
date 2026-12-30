@@ -3,15 +3,27 @@ import { NextResponse } from "next/server";
 import { OAuth2Client } from "google-auth-library";
 import { getAdminAuth, getAdminDb } from "@/lib/firebase-admin";
 import { dispatchNotification } from "@/lib/notifications-server";
-import { getTmdbSeasonEpisodes, getTmdbTitleDetail, isTmdbConfigured } from "@/lib/tmdb";
+import {
+  creditKey,
+  extractUpcomingTitles,
+  filterPersonCreditsForRole,
+} from "@/lib/person-tracking";
+import {
+  getTmdbPersonDetail,
+  getTmdbSeasonEpisodes,
+  getTmdbTitleDetail,
+  isTmdbConfigured,
+} from "@/lib/tmdb";
 import {
   computeTvProgressFromEpisodes,
   formatEpisodeLabel,
   todayIsoDate,
 } from "@/lib/tracking";
 import type {
+  FollowedPerson,
   MediaEntry,
   TmdbEpisode,
+  TmdbPersonDetail,
   TmdbTitleDetail,
   UserProfile,
 } from "@/lib/types";
@@ -345,7 +357,212 @@ export async function POST(request: Request) {
     }
   }
 
-  // 3. Auto-prune notifications older than 30 days
+  // 3. Check followed cast, directors & producers across the circle
+  const [followedSnap, allEntriesSnap] = await Promise.all([
+    db.collection("followedPeople").get(),
+    db.collection("entries").select("ownerId", "mediaType", "tmdbId").get(),
+  ]);
+
+  const userTrackedTitleKeys = new Set<string>();
+  for (const eDoc of allEntriesSnap.docs) {
+    const d = eDoc.data() as { ownerId?: string; mediaType?: string; tmdbId?: number };
+    if (d.ownerId && d.mediaType && d.tmdbId) {
+      userTrackedTitleKeys.add(`${d.ownerId}:${d.mediaType}_${d.tmdbId}`);
+    }
+  }
+
+  const followedDocs = followedSnap.docs.map((d) => ({
+    id: d.id,
+    ...(d.data() as Omit<FollowedPerson, "id">),
+  }));
+
+  const uniquePersonIds = Array.from(new Set(followedDocs.map((f) => f.personId)));
+  const personDetailCache = new Map<number, TmdbPersonDetail>();
+  for (const personId of uniquePersonIds) {
+    try {
+      const pDetail = await getTmdbPersonDetail(personId);
+      personDetailCache.set(personId, pDetail);
+    } catch (err) {
+      console.error(`Cron TMDB person fetch failed for ${personId}:`, err);
+    }
+  }
+
+  const eighteenMonthsAgo = addDaysIso(today, -540);
+  let checkedPeople = 0;
+
+  for (const follow of followedDocs) {
+    const user = usersById.get(follow.ownerId);
+    const person = personDetailCache.get(follow.personId);
+    if (!user || !person) continue;
+    checkedPeople += 1;
+
+    const filteredCredits = filterPersonCreditsForRole(person, follow.roleFilter || "all");
+    const freshUpcoming = extractUpcomingTitles(filteredCredits, today, 8);
+    const knownKeys = new Set<string>(follow.knownCreditKeys || []);
+    const notifiedKeys = new Set<string>(follow.notifiedKeys || []);
+    const hadBaseline = knownKeys.size > 0;
+
+    let followDirty =
+      JSON.stringify(freshUpcoming) !== JSON.stringify(follow.upcomingTitles || []);
+
+    if (!follow.muted) {
+      // 3a. Release day or day-before premiere alert
+      for (const credit of filteredCredits) {
+        if (credit.releaseDate !== today && credit.releaseDate !== tomorrow) continue;
+        const cKey = creditKey(credit);
+        if (userTrackedTitleKeys.has(`${user.uid}:${cKey}`)) continue;
+
+        const relKey = `rel:${cKey}:${credit.releaseDate}`;
+        if (!notifiedKeys.has(relKey)) {
+          const isToday = credit.releaseDate === today;
+          const res = await dispatchNotification({
+            recipientId: user.uid,
+            recipientProfile: user,
+            category: "person_release",
+            title: isToday
+              ? `Out today: ${credit.title} (${person.name})`
+              : `Out tomorrow: ${credit.title} (${person.name})`,
+            body: `${person.name} (${credit.roleLabel}) — ${
+              credit.mediaType === "tv" ? "TV series" : "movie"
+            } ${isToday ? "releases today" : `releases tomorrow (${credit.releaseDate})`}.`,
+            url: `/title/${credit.mediaType}/${credit.tmdbId}`,
+            posterPath: credit.posterPath || person.profilePath || "",
+            tmdbId: credit.tmdbId,
+            mediaType: credit.mediaType,
+          });
+          if (res.created) notificationsSent += 1;
+          notifiedKeys.add(relKey);
+          followDirty = true;
+        }
+      }
+
+      // 3b. Brand-new upcoming project announced (only after baseline snapshot exists)
+      if (hadBaseline) {
+        const newlyAnnounced = filteredCredits.filter((c) => {
+          const cKey = creditKey(c);
+          const isFutureOrTba = !c.releaseDate || c.releaseDate > tomorrow;
+          return isFutureOrTba && !knownKeys.has(cKey) && !notifiedKeys.has(`ann:${cKey}`);
+        });
+
+        if (newlyAnnounced.length > 0) {
+          const first = newlyAnnounced[0];
+          const isMulti = newlyAnnounced.length > 1;
+          const res = await dispatchNotification({
+            recipientId: user.uid,
+            recipientProfile: user,
+            category: "person_release",
+            title: isMulti
+              ? `${person.name}: ${newlyAnnounced.length} new upcoming projects`
+              : `New project: ${person.name} in ${first.title}`,
+            body: isMulti
+              ? `Added to TMDB credits: ${newlyAnnounced
+                  .slice(0, 3)
+                  .map((c) => c.title)
+                  .join(", ")}.`
+              : `${person.name} (${first.roleLabel}) was added to "${first.title}"${
+                  first.releaseYear ? ` (${first.releaseYear})` : ""
+                }.`,
+            url: isMulti
+              ? `/person/${person.id}`
+              : `/title/${first.mediaType}/${first.tmdbId}`,
+            posterPath: first.posterPath || person.profilePath || "",
+            tmdbId: isMulti ? undefined : first.tmdbId,
+            mediaType: isMulti ? undefined : first.mediaType,
+          });
+          if (res.created) notificationsSent += 1;
+          for (const c of newlyAnnounced) {
+            notifiedKeys.add(`ann:${creditKey(c)}`);
+          }
+          followDirty = true;
+        }
+      }
+
+      // 3c. Streaming drops for recent releases (last 18 months, top 6 per person)
+      const recentCredits = filteredCredits
+        .filter(
+          (c) =>
+            Boolean(c.releaseDate) &&
+            c.releaseDate >= eighteenMonthsAgo &&
+            c.releaseDate <= today
+        )
+        .sort((a, b) => b.popularity - a.popularity)
+        .slice(0, 6);
+
+      const region = user.region || "GB";
+      const userServices = Array.isArray(user.streamingServiceIds)
+        ? user.streamingServiceIds.filter(
+            (id): id is number => typeof id === "number" && Number.isInteger(id) && id > 0
+          )
+        : [];
+
+      for (const credit of recentCredits) {
+        const cKey = creditKey(credit);
+        if (userTrackedTitleKeys.has(`${user.uid}:${cKey}`)) continue;
+
+        const cacheKey = `${credit.mediaType}:${credit.tmdbId}`;
+        let detail = detailsCache.get(cacheKey);
+        if (!detail) {
+          try {
+            detail = await getTmdbTitleDetail(credit.mediaType, credit.tmdbId);
+            detailsCache.set(cacheKey, detail);
+          } catch {
+            continue;
+          }
+        }
+
+        const regionBlock = detail.providersByRegion[region];
+        if (!regionBlock) continue;
+        const availableStreamers = [...regionBlock.flatrate, ...regionBlock.free];
+        const matched =
+          userServices.length > 0
+            ? availableStreamers.filter((p) => userServices.includes(p.providerId))
+            : availableStreamers;
+
+        const newlyAvailable = matched.filter(
+          (p) => !notifiedKeys.has(`stream:${cKey}:${region}:${p.providerId}`)
+        );
+
+        if (newlyAvailable.length > 0) {
+          const uniqueNames = Array.from(
+            new Set(newlyAvailable.map((p) => p.providerName))
+          ).slice(0, 3);
+          const res = await dispatchNotification({
+            recipientId: user.uid,
+            recipientProfile: user,
+            category: "person_release",
+            title: `Now streaming: ${detail.title} (${person.name})`,
+            body: `${person.name}'s ${
+              credit.mediaType === "tv" ? "series" : "film"
+            } is now on ${uniqueNames.join(", ")} in ${region}.`,
+            url: `/title/${credit.mediaType}/${credit.tmdbId}`,
+            posterPath: detail.posterPath || credit.posterPath || "",
+            tmdbId: credit.tmdbId,
+            mediaType: credit.mediaType,
+          });
+          if (res.created) notificationsSent += 1;
+          for (const p of newlyAvailable) {
+            notifiedKeys.add(`stream:${cKey}:${region}:${p.providerId}`);
+          }
+          followDirty = true;
+        }
+      }
+    }
+
+    for (const c of filteredCredits) {
+      knownKeys.add(creditKey(c));
+    }
+
+    if (followDirty || !hadBaseline) {
+      await db.collection("followedPeople").doc(follow.id).update({
+        upcomingTitles: freshUpcoming,
+        knownCreditKeys: Array.from(knownKeys).slice(-400),
+        notifiedKeys: Array.from(notifiedKeys).slice(-80),
+        updatedAt: new Date().toISOString(),
+      });
+    }
+  }
+
+  // 4. Auto-prune notifications older than 30 days
   const cutoffIso = new Date(Date.now() - 30 * 86400000).toISOString();
   const staleSnap = await db
     .collection("notifications")
@@ -368,6 +585,7 @@ export async function POST(request: Request) {
     mode: authResult.mode,
     checkedTv: tvIdsToCheck.size,
     checkedMovies: movieIdsToCheck.size,
+    checkedPeople,
     entriesRefreshed,
     notificationsSent,
     prunedOldNotifications: pruned,

@@ -472,7 +472,7 @@
         "recipientId": { "type": "string", "maxLength": 128 },
         "category": {
           "type": "string",
-          "pattern": "^(episode|premiere|streaming|shared_list|friend_review|invite)$"
+          "pattern": "^(episode|premiere|streaming|shared_list|friend_review|invite|person_release)$"
         },
         "title": { "type": "string", "maxLength": 140 },
         "body": { "type": "string", "maxLength": 400 },
@@ -499,6 +499,28 @@
         "updatedAt": { "type": "string", "maxLength": 40 }
       },
       "required": ["ownerId", "endpoint", "keys", "deviceLabel", "createdAt", "updatedAt"]
+    },
+    "FollowedPerson": {
+      "title": "Followed Person",
+      "description": "Cast member, director, or producer followed for new release and streaming alerts",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "ownerName": { "type": "string", "maxLength": 80 },
+        "ownerPhotoURL": { "type": "string", "maxLength": 500 },
+        "personId": { "type": "integer" },
+        "name": { "type": "string", "maxLength": 120 },
+        "profilePath": { "type": "string", "maxLength": 300 },
+        "knownForDepartment": { "type": "string", "maxLength": 60 },
+        "roleFilter": { "type": "string", "pattern": "^(all|acting|crew)$" },
+        "muted": { "type": "boolean" },
+        "upcomingTitles": { "type": "array" },
+        "knownCreditKeys": { "type": "array" },
+        "notifiedKeys": { "type": "array" },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["ownerId", "ownerName", "personId", "name", "knownForDepartment", "roleFilter", "muted", "upcomingTitles", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -545,6 +567,10 @@
     "/pushSubscriptions/{subId}": {
       "schema": "PushSubscription",
       "description": "Owner-only Web Push device subscriptions for multi-device notifications"
+    },
+    "/followedPeople/{followId}": {
+      "schema": "FollowedPerson",
+      "description": "Cast members, directors, and producers followed for upcoming release and streaming alerts"
     }
   }
 }

@@ -35,6 +35,7 @@ const CATEGORY_LABELS: Record<NotificationCategory, { label: string; tone: strin
   episode: { label: "New Episode", tone: "emerald" },
   premiere: { label: "Premiere", tone: "sky" },
   streaming: { label: "Streaming", tone: "gold" },
+  person_release: { label: "Followed Person", tone: "amber" },
   shared_list: { label: "Shared List", tone: "amber" },
   friend_review: { label: "Friend Review", tone: "slate" },
   invite: { label: "Circle Invite", tone: "gold" },
@@ -68,7 +69,12 @@ export default function NotificationsPage() {
     return notifications.filter((n) => {
       if (filter === "unread") return !n.read;
       if (filter === "releases") {
-        return n.category === "episode" || n.category === "premiere" || n.category === "streaming";
+        return (
+          n.category === "episode" ||
+          n.category === "premiere" ||
+          n.category === "streaming" ||
+          n.category === "person_release"
+        );
       }
       if (filter === "circle") {
         return (

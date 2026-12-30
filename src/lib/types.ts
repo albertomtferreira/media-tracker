@@ -16,7 +16,8 @@ export type NotificationCategory =
   | "streaming"
   | "shared_list"
   | "friend_review"
-  | "invite";
+  | "invite"
+  | "person_release";
 
 export interface NotificationPrefs {
   pushEnabled: boolean;
@@ -26,6 +27,7 @@ export interface NotificationPrefs {
   sharedLists: boolean;
   friendReviews: boolean;
   invites: boolean;
+  followedPeople: boolean;
 }
 
 export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
@@ -36,6 +38,7 @@ export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
   sharedLists: true,
   friendReviews: true,
   invites: true,
+  followedPeople: true,
 };
 
 export interface UserProfile {
@@ -255,6 +258,35 @@ export interface TmdbPersonSummary {
   knownForTitles: string[];
 }
 
+export type PersonRoleFilter = "all" | "acting" | "crew";
+
+export interface UpcomingPersonTitle {
+  tmdbId: number;
+  mediaType: MediaType;
+  title: string;
+  posterPath: string;
+  releaseDate: string;
+  roleLabel: string;
+}
+
+export interface FollowedPerson {
+  id: string;
+  ownerId: string;
+  ownerName: string;
+  ownerPhotoURL?: string;
+  personId: number;
+  name: string;
+  profilePath?: string;
+  knownForDepartment: string;
+  roleFilter: PersonRoleFilter;
+  muted: boolean;
+  upcomingTitles: UpcomingPersonTitle[];
+  knownCreditKeys?: string[];
+  notifiedKeys?: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface TmdbPersonCredit {
   tmdbId: number;
   mediaType: MediaType;
@@ -262,9 +294,12 @@ export interface TmdbPersonCredit {
   overview: string;
   posterPath: string | null;
   backdropPath: string | null;
+  releaseDate: string;
   releaseYear: string;
   tmdbRating: number;
   popularity: number;
+  genreIds: number[];
+  character?: string;
   roleLabel: string;
   creditKind: "cast" | "crew";
   jobs?: string[];

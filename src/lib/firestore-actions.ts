@@ -11,13 +11,16 @@ import {
   writeBatch,
 } from "firebase/firestore";
 import { auth, db, handleFirestoreError, OperationType } from "./firebase-client";
+import { followPersonDocId } from "./person-tracking";
 import { entryDocId, todayIsoDate } from "./tracking";
 import type {
   ActivityAction,
+  FollowedPerson,
   MediaEntry,
   MediaType,
   NextEpisodeInfo,
   NotificationPrefs,
+  PersonRoleFilter,
   PrivateNote,
   SharedListItem,
   UserProfile,
@@ -472,5 +475,58 @@ export async function clearReadNotifications(notificationIds: string[]) {
     await batch.commit();
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, "notifications");
+  }
+}
+
+export async function followOrUpdatePerson(
+  personId: number,
+  roleFilter?: PersonRoleFilter
+): Promise<{ ok: boolean; follow?: FollowedPerson; error?: string }> {
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) {
+    return { ok: false, error: "Please sign in first." };
+  }
+  const res = await fetch("/api/people/follow", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ personId, ...(roleFilter ? { roleFilter } : {}) }),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    follow?: FollowedPerson;
+    error?: string;
+  };
+  if (!res.ok || !data.follow) {
+    return { ok: false, error: data.error || "Failed to follow person." };
+  }
+  return { ok: true, follow: data.follow };
+}
+
+export async function toggleFollowedPersonMuted(
+  uid: string,
+  personId: number,
+  muted: boolean
+) {
+  const docId = followPersonDocId(uid, personId);
+  const path = `followedPeople/${docId}`;
+  try {
+    await updateDoc(doc(db, "followedPeople", docId), {
+      muted,
+      updatedAt: new Date().toISOString(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function unfollowPerson(uid: string, personId: number) {
+  const docId = followPersonDocId(uid, personId);
+  const path = `followedPeople/${docId}`;
+  try {
+    await deleteDoc(doc(db, "followedPeople", docId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
   }
 }

@@ -223,13 +223,14 @@ export default function CirclePage() {
       const data = (await res.json().catch(() => ({}))) as {
         checkedTv?: number;
         checkedMovies?: number;
+        checkedPeople?: number;
         entriesRefreshed?: number;
         notificationsSent?: number;
         error?: string;
       };
       if (res.ok) {
         setCronResult(
-          `Checked ${data.checkedTv || 0} series & ${data.checkedMovies || 0} movies · refreshed ${data.entriesRefreshed || 0} entries · sent ${data.notificationsSent || 0} alert${data.notificationsSent === 1 ? "" : "s"}.`
+          `Checked ${data.checkedTv || 0} series, ${data.checkedMovies || 0} movies & ${data.checkedPeople || 0} followed people · refreshed ${data.entriesRefreshed || 0} entries · sent ${data.notificationsSent || 0} alert${data.notificationsSent === 1 ? "" : "s"}.`
         );
       } else {
         setCronResult(data.error || "Release check failed.");
@@ -636,6 +637,7 @@ export default function CirclePage() {
                     ["episodes", "New episodes aired (Watching & Caught Up)"],
                     ["premieres", "Day-before season premieres & movie releases"],
                     ["streaming", "Want to Watch titles landing on streaming"],
+                    ["followedPeople", "Followed cast, directors & producers (new projects, releases & streaming)"],
                     ["sharedLists", "Shared watchlist additions & watched-together"],
                     ["friendReviews", "Friend ratings & reviews (Watched titles only)"],
                     ...(profile?.role === "admin"

@@ -5,17 +5,39 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
+  Bell,
+  BellOff,
   Calendar,
   CheckCircle2,
   Clapperboard,
   ExternalLink,
   MapPin,
   User,
+  UserCheck,
+  UserPlus,
+  Users,
 } from "lucide-react";
+import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { useApp } from "@/components/AppProvider";
 import { MediaCard } from "@/components/MediaCard";
+import { db, handleFirestoreError, OperationType } from "@/lib/firebase-client";
+import {
+  followOrUpdatePerson,
+  toggleFollowedPersonMuted,
+  unfollowPerson,
+} from "@/lib/firestore-actions";
+import {
+  followPersonDocId,
+  ROLE_FILTER_LABELS,
+} from "@/lib/person-tracking";
 import { entryDocId, tmdbImageUrl } from "@/lib/tracking";
-import type { MediaType, TmdbPersonCredit, TmdbPersonDetail } from "@/lib/types";
+import type {
+  FollowedPerson,
+  MediaType,
+  PersonRoleFilter,
+  TmdbPersonCredit,
+  TmdbPersonDetail,
+} from "@/lib/types";
 
 type CreditTab = "all" | "cast" | "crew";
 type SortOption = "popular" | "newest" | "rating";
@@ -48,7 +70,13 @@ function formatLifespan(birthday: string | null, deathday: string | null): strin
 
 export function PersonDetailClient({ personId }: { personId: number }) {
   const router = useRouter();
-  const { profile, myEntries } = useApp();
+  const {
+    firebaseUser,
+    profile,
+    myEntries,
+    followedPeople,
+    signInWithGoogle,
+  } = useApp();
 
   const [person, setPerson] = useState<TmdbPersonDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -58,6 +86,16 @@ export function PersonDetailClient({ personId }: { personId: number }) {
   const [typeFilter, setTypeFilter] = useState<"all" | MediaType>("all");
   const [sortBy, setSortBy] = useState<SortOption>("popular");
   const [bioExpanded, setBioExpanded] = useState(false);
+
+  const [followBusy, setFollowBusy] = useState(false);
+  const [followFeedback, setFollowFeedback] = useState<string | null>(null);
+  const [circleFollowers, setCircleFollowers] = useState<FollowedPerson[]>([]);
+
+  const myFollow = useMemo(() => {
+    if (!profile) return null;
+    const id = followPersonDocId(profile.uid, personId);
+    return followedPeople.find((f) => f.id === id) || null;
+  }, [followedPeople, profile, personId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -96,6 +134,30 @@ export function PersonDetailClient({ personId }: { personId: number }) {
       cancelled = true;
     };
   }, [personId]);
+
+  // Listen to circle members who also follow this person
+  useEffect(() => {
+    if (!firebaseUser || !profile) {
+      setCircleFollowers([]);
+      return;
+    }
+    const q = query(
+      collection(db, "followedPeople"),
+      where("personId", "==", personId)
+    );
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<FollowedPerson, "id">) }))
+          .filter((f) => f.ownerId !== profile.uid)
+          .sort((a, b) => a.ownerName.localeCompare(b.ownerName));
+        setCircleFollowers(list);
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, "followedPeople")
+    );
+    return () => unsub();
+  }, [firebaseUser, profile, personId]);
 
   const entryLookup = useMemo(() => {
     const map = new Map<string, (typeof myEntries)[number]>();
@@ -151,9 +213,63 @@ export function PersonDetailClient({ personId }: { personId: number }) {
         if (sortBy === "rating") {
           return b.tmdbRating - a.tmdbRating || b.popularity - a.popularity;
         }
-        return b.popularity - a.popularity || (b.releaseYear || "").localeCompare(a.releaseYear || "");
+        return (
+          b.popularity - a.popularity ||
+          (b.releaseYear || "").localeCompare(a.releaseYear || "")
+        );
       });
   }, [person, tab, typeFilter, sortBy, allCombinedCredits]);
+
+  const handleToggleFollow = async () => {
+    if (!firebaseUser) {
+      await signInWithGoogle();
+      return;
+    }
+    if (!profile) return;
+    setFollowBusy(true);
+    setFollowFeedback(null);
+    try {
+      if (myFollow) {
+        await unfollowPerson(profile.uid, personId);
+        setFollowFeedback("Unfollowed.");
+      } else {
+        const res = await followOrUpdatePerson(personId);
+        if (res.ok) {
+          setFollowFeedback(
+            "Following! You'll be notified on new projects, releases, and streaming drops."
+          );
+        } else {
+          setFollowFeedback(res.error || "Could not follow person.");
+        }
+      }
+    } finally {
+      setFollowBusy(false);
+    }
+  };
+
+  const handleRoleFilterChange = async (roleFilter: PersonRoleFilter) => {
+    if (!profile) return;
+    setFollowBusy(true);
+    setFollowFeedback(null);
+    try {
+      const res = await followOrUpdatePerson(personId, roleFilter);
+      if (res.ok) {
+        setFollowFeedback(`Tracking: ${ROLE_FILTER_LABELS[roleFilter]}`);
+      }
+    } finally {
+      setFollowBusy(false);
+    }
+  };
+
+  const handleToggleMute = async () => {
+    if (!profile || !myFollow) return;
+    setFollowBusy(true);
+    try {
+      await toggleFollowedPersonMuted(profile.uid, personId, !myFollow.muted);
+    } finally {
+      setFollowBusy(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -234,9 +350,77 @@ export function PersonDetailClient({ personId }: { personId: number }) {
                 {allCombinedCredits.length}
               </span>
             )}
+            {circleFollowers.length > 0 && (
+              <span className="status-badge tone-sky">
+                <Users size={12} /> Followed by{" "}
+                {circleFollowers
+                  .slice(0, 3)
+                  .map((f) => f.ownerName)
+                  .join(", ")}
+                {circleFollowers.length > 3 ? ` +${circleFollowers.length - 3}` : ""}
+              </span>
+            )}
           </div>
 
           <h1 style={{ fontSize: "clamp(1.75rem, 3.5vw, 2.5rem)" }}>{person.name}</h1>
+
+          {/* Follow, Role Focus & Mute Controls */}
+          <div className="row-wrap" style={{ marginTop: 4 }}>
+            <button
+              type="button"
+              id="follow-person-btn"
+              className={`btn btn-sm ${myFollow ? "btn-secondary" : "btn-primary"}`}
+              disabled={followBusy}
+              onClick={() => void handleToggleFollow()}
+            >
+              {myFollow ? <UserCheck size={15} /> : <UserPlus size={15} />}
+              {followBusy
+                ? "Updating..."
+                : myFollow
+                ? "Following"
+                : "Follow for New Releases"}
+            </button>
+
+            {myFollow && (
+              <>
+                <select
+                  id="person-role-filter-select"
+                  className="select"
+                  style={{ height: 34, fontSize: "0.82rem" }}
+                  value={myFollow.roleFilter}
+                  disabled={followBusy}
+                  aria-label="Tracked role filter"
+                  onChange={(e) =>
+                    void handleRoleFilterChange(e.target.value as PersonRoleFilter)
+                  }
+                >
+                  {(["all", "acting", "crew"] as const).map((rf) => (
+                    <option key={rf} value={rf}>
+                      Track: {ROLE_FILTER_LABELS[rf]}
+                    </option>
+                  ))}
+                </select>
+
+                <button
+                  type="button"
+                  id="mute-person-btn"
+                  className={`btn btn-sm ${myFollow.muted ? "btn-secondary" : "btn-ghost"}`}
+                  disabled={followBusy}
+                  onClick={() => void handleToggleMute()}
+                  title={myFollow.muted ? "Unmute alerts for this person" : "Mute alerts"}
+                >
+                  {myFollow.muted ? <BellOff size={14} /> : <Bell size={14} />}
+                  {myFollow.muted ? "Muted" : "Mute Alerts"}
+                </button>
+              </>
+            )}
+          </div>
+
+          {followFeedback && (
+            <p style={{ margin: 0, fontSize: "0.84rem", color: "var(--emerald)" }}>
+              {followFeedback}
+            </p>
+          )}
 
           <div className="detail-meta-row">
             {lifespan && (
@@ -287,8 +471,8 @@ export function PersonDetailClient({ personId }: { personId: number }) {
               Hover any title for a quick snapshot or to mark it watched directly.
             </p>
           </div>
-          <Link href="/discover" className="section-link">
-            Explore more on Discover
+          <Link href="/library?tab=following" className="section-link">
+            View Everyone You Follow
           </Link>
         </div>
 
