@@ -1,0 +1,315 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// - users/{userId} (PII-free circle profile): uid (string, immutable), displayName (string <= 80), photoURL (optional string <= 500), role ('admin'|'member', immutable), region (string ^[A-Z]{2}$), createdAt (string <= 40, immutable), updatedAt (string <= 40)
+// - users_private/{userId} (owner-only PII, server-written): uid, email, inviteCodeUsed, updatedAt
+// - circleConfig/{configId} (server-only bootstrap singleton): adminUid, createdAt
+// - invites/{inviteId} (server-only invite tokens): code, createdBy, label, maxUses, usedCount, revoked, createdAt, expiresAt
+// - entries/{entryId} (ID: {ownerId}_{mediaType}_{tmdbId}): ownerId (immutable), ownerName (matches caller user doc), ownerPhotoURL, tmdbId (int > 0, immutable), mediaType ('movie'|'tv', immutable), title, posterPath, backdropPath, releaseYear, genres (list <= 8), runtimeMinutes (int), tmdbRating, seriesStatus, status (enum), rating (null or 0.5..10 in 0.5 steps), publicNote (<= 2000), hasPrivateNote (bool), watchedAt, watchedEpisodes (list <= 2000), airedEpisodesCount, totalSeasons, nextEpisode (null or bounded map), createdAt (immutable), updatedAt
+// - privateNotes/{noteId} (ID: {ownerId}_{mediaType}_{tmdbId}): ownerId (immutable), tmdbId (int > 0, immutable), mediaType ('movie'|'tv', immutable), text (string <= 5000), updatedAt
+// - sharedLists/{listId}: name (string <= 100), description (string <= 500), ownerId (immutable), memberIds (unique list <= 50), createdAt (immutable), updatedAt
+// - sharedLists/{listId}/items/{itemId} (ID: {mediaType}_{tmdbId}): listId (immutable), tmdbId (immutable), mediaType (immutable), title, posterPath, releaseYear, tmdbRating, addedBy (immutable), addedByName (immutable, matches caller user doc), addedAt (immutable)
+// - activity/{activityId}: actorId, actorName (matches caller user doc), actorPhotoURL, action (enum), tmdbId, mediaType, title, posterPath, rating (0.5..10 in 0.5 steps), episodeLabel, listName, createdAt
+//
+// Access Matrix:
+// - users/{userId}: get/list -> circle members (PII-free); create/delete -> server only; update -> owner (displayName, photoURL, region, updatedAt only; uid, role, createdAt immutable)
+// - users_private/{userId}: get -> owner; list/create/update/delete -> server only
+// - circleConfig/{configId}: all denied to clients (server Admin SDK only)
+// - invites/{inviteId}: all denied to clients (server Admin SDK only)
+// - entries/{entryId}: get/list -> circle members; create/update/delete -> owner (circle member, deterministic doc ID)
+// - privateNotes/{noteId}: get/delete -> strictly owner (null-safe via deterministic ID); list/create/update -> strictly owner only (circle member, deterministic doc ID)
+// - sharedLists/{listId}: get/list -> list members (circle members); create -> circle member (ownerId == uid, uid in memberIds); update -> owner (full edit keeping self in memberIds) OR member (updatedAt only); delete -> owner
+// - sharedLists/{listId}/items/{itemId}: get/list/create/update/delete -> parent shared list members (circle members)
+// - activity/{activityId}: get/list -> circle members; create -> circle member (actorId == uid); update -> denied (immutable); delete -> actor
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isCircleMember() {
+      return isAuthenticated()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function callerDisplayName() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.displayName;
+    }
+
+    function isOwnPrivateNoteId(noteId) {
+      return noteId.size() > request.auth.uid.size() + 1
+        && noteId[0:request.auth.uid.size() + 1] == request.auth.uid + '_'
+        && noteId[request.auth.uid.size() + 1:noteId.size()].matches('^(movie|tv)_[0-9]+$');
+    }
+
+    function isSharedListMember(listId) {
+      return isCircleMember()
+        && exists(/databases/$(database)/documents/sharedLists/$(listId))
+        && request.auth.uid in get(/databases/$(database)/documents/sharedLists/$(listId)).data.memberIds;
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() > 0 && val.size() <= maxLen;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isIsoTimestamp(val) {
+      return val is string && val.size() >= 10 && val.size() <= 40;
+    }
+
+    function isValidMediaType(val) {
+      return val is string && (val == 'movie' || val == 'tv');
+    }
+
+    function isValidStatus(val) {
+      return val is string && val in ['want_to_watch', 'watching', 'caught_up', 'watched', 'on_hold', 'dropped'];
+    }
+
+    function isValidHalfStepRating(val) {
+      return val is number
+        && val >= 0.5
+        && val <= 10
+        && (val * 2) == int(val * 2);
+    }
+
+    function isValidNextEpisode(val) {
+      return val == null || (
+        val is map
+        && val.keys().hasAll(['seasonNumber', 'episodeNumber', 'name'])
+        && val.keys().hasOnly(['seasonNumber', 'episodeNumber', 'name', 'airDate', 'stillPath'])
+        && val.seasonNumber is int && val.seasonNumber >= 0 && val.seasonNumber <= 500
+        && val.episodeNumber is int && val.episodeNumber >= 0 && val.episodeNumber <= 5000
+        && val.name is string && val.name.size() <= 200
+        && (!('airDate' in val) || val.airDate == null || (val.airDate is string && val.airDate.size() <= 20))
+        && (!('stillPath' in val) || val.stillPath == null || (val.stillPath is string && val.stillPath.size() <= 300))
+      );
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'region', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'role', 'region', 'createdAt', 'updatedAt'])
+        && isNonEmptyString(data.uid, 128)
+        && isNonEmptyString(data.displayName, 80)
+        && isOptionalString(data, 'photoURL', 500)
+        && (data.role == 'admin' || data.role == 'member')
+        && data.region is string && data.region.matches('^[A-Z]{2}$')
+        && isIsoTimestamp(data.createdAt)
+        && isIsoTimestamp(data.updatedAt);
+    }
+
+    function isValidMediaEntry(data) {
+      return data.keys().hasAll(['ownerId', 'ownerName', 'tmdbId', 'mediaType', 'title', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'ownerName', 'ownerPhotoURL', 'tmdbId', 'mediaType', 'title',
+          'posterPath', 'backdropPath', 'releaseYear', 'genres', 'runtimeMinutes',
+          'tmdbRating', 'seriesStatus', 'status', 'rating', 'publicNote',
+          'hasPrivateNote', 'watchedAt', 'watchedEpisodes', 'airedEpisodesCount',
+          'totalSeasons', 'nextEpisode', 'createdAt', 'updatedAt'
+        ])
+        && isNonEmptyString(data.ownerId, 128)
+        && isNonEmptyString(data.ownerName, 80)
+        && data.ownerName == callerDisplayName()
+        && isOptionalString(data, 'ownerPhotoURL', 500)
+        && data.tmdbId is int && data.tmdbId > 0 && data.tmdbId <= 999999999
+        && isValidMediaType(data.mediaType)
+        && isNonEmptyString(data.title, 200)
+        && isOptionalString(data, 'posterPath', 300)
+        && isOptionalString(data, 'backdropPath', 300)
+        && isOptionalString(data, 'releaseYear', 10)
+        && (!('genres' in data) || (data.genres is list && data.genres.size() <= 8))
+        && (!('runtimeMinutes' in data) || (data.runtimeMinutes is int && data.runtimeMinutes >= 0 && data.runtimeMinutes <= 10000))
+        && (!('tmdbRating' in data) || (data.tmdbRating is number && data.tmdbRating >= 0 && data.tmdbRating <= 10))
+        && isOptionalString(data, 'seriesStatus', 60)
+        && isValidStatus(data.status)
+        && (!('rating' in data) || data.rating == null || isValidHalfStepRating(data.rating))
+        && isOptionalString(data, 'publicNote', 2000)
+        && (!('hasPrivateNote' in data) || data.hasPrivateNote is bool)
+        && isOptionalString(data, 'watchedAt', 20)
+        && (!('watchedEpisodes' in data) || (data.watchedEpisodes is list && data.watchedEpisodes.size() <= 2000))
+        && (!('airedEpisodesCount' in data) || (data.airedEpisodesCount is int && data.airedEpisodesCount >= 0 && data.airedEpisodesCount <= 20000))
+        && (!('totalSeasons' in data) || (data.totalSeasons is int && data.totalSeasons >= 0 && data.totalSeasons <= 500))
+        && (!('nextEpisode' in data) || isValidNextEpisode(data.nextEpisode))
+        && isIsoTimestamp(data.createdAt)
+        && isIsoTimestamp(data.updatedAt);
+    }
+
+    function isValidPrivateNote(data) {
+      return data.keys().hasAll(['ownerId', 'tmdbId', 'mediaType', 'text', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'tmdbId', 'mediaType', 'text', 'updatedAt'])
+        && isNonEmptyString(data.ownerId, 128)
+        && data.tmdbId is int && data.tmdbId > 0 && data.tmdbId <= 999999999
+        && isValidMediaType(data.mediaType)
+        && isNonEmptyString(data.text, 5000)
+        && isIsoTimestamp(data.updatedAt);
+    }
+
+    function isValidSharedList(data) {
+      return data.keys().hasAll(['name', 'ownerId', 'memberIds', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'description', 'ownerId', 'memberIds', 'createdAt', 'updatedAt'])
+        && isNonEmptyString(data.name, 100)
+        && isOptionalString(data, 'description', 500)
+        && isNonEmptyString(data.ownerId, 128)
+        && data.memberIds is list
+        && data.memberIds.size() >= 1
+        && data.memberIds.size() <= 50
+        && data.memberIds.toSet().size() == data.memberIds.size()
+        && isIsoTimestamp(data.createdAt)
+        && isIsoTimestamp(data.updatedAt);
+    }
+
+    function isValidSharedListItem(data) {
+      return data.keys().hasAll(['listId', 'tmdbId', 'mediaType', 'title', 'addedBy', 'addedByName', 'addedAt'])
+        && data.keys().hasOnly([
+          'listId', 'tmdbId', 'mediaType', 'title', 'posterPath', 'releaseYear',
+          'tmdbRating', 'addedBy', 'addedByName', 'addedAt'
+        ])
+        && isNonEmptyString(data.listId, 128)
+        && data.tmdbId is int && data.tmdbId > 0 && data.tmdbId <= 999999999
+        && isValidMediaType(data.mediaType)
+        && isNonEmptyString(data.title, 200)
+        && isOptionalString(data, 'posterPath', 300)
+        && isOptionalString(data, 'releaseYear', 10)
+        && (!('tmdbRating' in data) || (data.tmdbRating is number && data.tmdbRating >= 0 && data.tmdbRating <= 10))
+        && isNonEmptyString(data.addedBy, 128)
+        && isNonEmptyString(data.addedByName, 80)
+        && isIsoTimestamp(data.addedAt);
+    }
+
+    function isValidActivityEvent(data) {
+      return data.keys().hasAll(['actorId', 'actorName', 'action', 'tmdbId', 'mediaType', 'title', 'createdAt'])
+        && data.keys().hasOnly([
+          'actorId', 'actorName', 'actorPhotoURL', 'action', 'tmdbId', 'mediaType',
+          'title', 'posterPath', 'rating', 'episodeLabel', 'listName', 'createdAt'
+        ])
+        && isNonEmptyString(data.actorId, 128)
+        && isNonEmptyString(data.actorName, 80)
+        && data.actorName == callerDisplayName()
+        && isOptionalString(data, 'actorPhotoURL', 500)
+        && data.action in ['started', 'watched', 'caught_up', 'rated', 'reviewed', 'added_to_watchlist', 'added_to_shared_list']
+        && data.tmdbId is int && data.tmdbId > 0 && data.tmdbId <= 999999999
+        && isValidMediaType(data.mediaType)
+        && isNonEmptyString(data.title, 200)
+        && isOptionalString(data, 'posterPath', 300)
+        && (!('rating' in data) || isValidHalfStepRating(data.rating))
+        && isOptionalString(data, 'episodeLabel', 40)
+        && isOptionalString(data, 'listName', 100)
+        && isIsoTimestamp(data.createdAt);
+    }
+
+    match /users/{userId} {
+      allow get, list: if isCircleMember();
+      allow create, delete: if false;
+      allow update: if isOwner(userId)
+        && isCircleMember()
+        && isValidUser(request.resource.data)
+        && areImmutableFieldsUnchanged(['uid', 'role', 'createdAt']);
+    }
+
+    match /users_private/{userId} {
+      allow get: if isOwner(userId);
+      allow list, create, update, delete: if false;
+    }
+
+    match /circleConfig/{configId} {
+      allow read, write: if false;
+    }
+
+    match /invites/{inviteId} {
+      allow read, write: if false;
+    }
+
+    match /entries/{entryId} {
+      allow get, list: if isCircleMember();
+      allow create: if isCircleMember()
+        && request.resource.data.ownerId == request.auth.uid
+        && entryId == request.auth.uid + '_' + request.resource.data.mediaType + '_' + string(request.resource.data.tmdbId)
+        && isValidMediaEntry(request.resource.data);
+      allow update: if isCircleMember()
+        && resource.data.ownerId == request.auth.uid
+        && isValidMediaEntry(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'tmdbId', 'mediaType', 'createdAt']);
+      allow delete: if isCircleMember()
+        && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /privateNotes/{noteId} {
+      allow get: if isCircleMember()
+        && (
+          (resource != null && resource.data.ownerId == request.auth.uid)
+          || (resource == null && isOwnPrivateNoteId(noteId))
+        );
+      allow list: if isCircleMember()
+        && resource.data.ownerId == request.auth.uid;
+      allow create: if isCircleMember()
+        && request.resource.data.ownerId == request.auth.uid
+        && noteId == request.auth.uid + '_' + request.resource.data.mediaType + '_' + string(request.resource.data.tmdbId)
+        && isValidPrivateNote(request.resource.data);
+      allow update: if isCircleMember()
+        && resource.data.ownerId == request.auth.uid
+        && isValidPrivateNote(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'tmdbId', 'mediaType']);
+      allow delete: if isCircleMember()
+        && (
+          (resource != null && resource.data.ownerId == request.auth.uid)
+          || (resource == null && isOwnPrivateNoteId(noteId))
+        );
+    }
+
+    match /sharedLists/{listId} {
+      allow get, list: if isCircleMember()
+        && request.auth.uid in resource.data.memberIds;
+      allow create: if isCircleMember()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.auth.uid in request.resource.data.memberIds
+        && isValidSharedList(request.resource.data);
+      allow update: if isCircleMember()
+        && isValidSharedList(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt'])
+        && (
+          (resource.data.ownerId == request.auth.uid && request.auth.uid in request.resource.data.memberIds)
+          || (
+            request.auth.uid in resource.data.memberIds
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['updatedAt'])
+          )
+        );
+      allow delete: if isCircleMember()
+        && resource.data.ownerId == request.auth.uid;
+
+      match /items/{itemId} {
+        allow get, list: if isSharedListMember(listId);
+        allow create: if isSharedListMember(listId)
+          && request.resource.data.listId == listId
+          && request.resource.data.addedBy == request.auth.uid
+          && request.resource.data.addedByName == callerDisplayName()
+          && itemId == request.resource.data.mediaType + '_' + string(request.resource.data.tmdbId)
+          && isValidSharedListItem(request.resource.data);
+        allow update: if isSharedListMember(listId)
+          && isValidSharedListItem(request.resource.data)
+          && areImmutableFieldsUnchanged(['listId', 'tmdbId', 'mediaType', 'addedBy', 'addedByName', 'addedAt']);
+        allow delete: if isSharedListMember(listId);
+      }
+    }
+
+    match /activity/{activityId} {
+      allow get, list: if isCircleMember();
+      allow create: if isCircleMember()
+        && request.resource.data.actorId == request.auth.uid
+        && isValidActivityEvent(request.resource.data);
+      allow update: if false;
+      allow delete: if isCircleMember()
+        && resource.data.actorId == request.auth.uid;
+    }
+  }
+}

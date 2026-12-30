@@ -1,0 +1,6 @@
+{
+  "projects": {
+    "default": "media-tracker-amf",
+    "production": "media-tracker-amf"
+  }
+}

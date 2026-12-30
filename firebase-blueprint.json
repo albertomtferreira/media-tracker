@@ -1,0 +1,488 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "PII-free private circle member profile and preferences",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID",
+          "maxLength": 128
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name shown to circle members",
+          "maxLength": 80
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Profile photo URL",
+          "maxLength": 500
+        },
+        "role": {
+          "type": "string",
+          "description": "Circle role: admin or member",
+          "pattern": "^(admin|member)$"
+        },
+        "region": {
+          "type": "string",
+          "description": "ISO 3166-1 alpha-2 country code for streaming providers",
+          "pattern": "^[A-Z]{2}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO 8601 creation timestamp",
+          "maxLength": 40
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO 8601 update timestamp",
+          "maxLength": 40
+        }
+      },
+      "required": ["uid", "displayName", "role", "region", "createdAt", "updatedAt"]
+    },
+    "UserPrivate": {
+      "title": "User Private Details",
+      "description": "Owner-only PII written by server during circle enrollment",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID",
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "description": "User email address",
+          "maxLength": 200
+        },
+        "inviteCodeUsed": {
+          "type": "string",
+          "description": "Invite code redeemed on signup or bootstrap",
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO 8601 update timestamp",
+          "maxLength": 40
+        }
+      },
+      "required": ["uid", "email", "inviteCodeUsed", "updatedAt"]
+    },
+    "CircleConfig": {
+      "title": "Circle Configuration",
+      "description": "Server-managed singleton recording the circle bootstrap admin",
+      "type": "object",
+      "properties": {
+        "adminUid": {
+          "type": "string",
+          "description": "UID of the initial circle administrator",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO 8601 creation timestamp",
+          "maxLength": 40
+        }
+      },
+      "required": ["adminUid", "createdAt"]
+    },
+    "Invite": {
+      "title": "Circle Invite",
+      "description": "Admin-generated invite link allowing friends and family to join the circle",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Unique invite code",
+          "pattern": "^[a-zA-Z0-9_-]{8,32}$"
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "Admin UID who created the invite",
+          "maxLength": 128
+        },
+        "label": {
+          "type": "string",
+          "description": "Optional human-readable label for the invite",
+          "maxLength": 80
+        },
+        "maxUses": {
+          "type": "integer",
+          "description": "Maximum number of redemptions allowed"
+        },
+        "usedCount": {
+          "type": "integer",
+          "description": "Number of times this invite has been redeemed"
+        },
+        "revoked": {
+          "type": "boolean",
+          "description": "Whether the invite has been revoked"
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO 8601 creation timestamp",
+          "maxLength": 40
+        },
+        "expiresAt": {
+          "type": "string",
+          "description": "Optional ISO 8601 expiration timestamp",
+          "maxLength": 40
+        }
+      },
+      "required": ["code", "createdBy", "maxUses", "usedCount", "revoked", "createdAt"]
+    },
+    "MediaEntry": {
+      "title": "Media Entry",
+      "description": "User tracking record for a movie or TV series visible to circle members",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the entry owner",
+          "maxLength": 128
+        },
+        "ownerName": {
+          "type": "string",
+          "description": "Denormalized display name of owner",
+          "maxLength": 80
+        },
+        "ownerPhotoURL": {
+          "type": "string",
+          "description": "Denormalized photo URL of owner",
+          "maxLength": 500
+        },
+        "tmdbId": {
+          "type": "integer",
+          "description": "TMDB numeric ID"
+        },
+        "mediaType": {
+          "type": "string",
+          "description": "movie or tv",
+          "pattern": "^(movie|tv)$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Movie or series title",
+          "maxLength": 200
+        },
+        "posterPath": {
+          "type": "string",
+          "description": "TMDB poster relative path",
+          "maxLength": 300
+        },
+        "backdropPath": {
+          "type": "string",
+          "description": "TMDB backdrop relative path",
+          "maxLength": 300
+        },
+        "releaseYear": {
+          "type": "string",
+          "description": "Four-digit release or first-air year",
+          "maxLength": 10
+        },
+        "genres": {
+          "type": "array",
+          "description": "List of genre names",
+          "items": { "type": "string", "maxLength": 50 }
+        },
+        "runtimeMinutes": {
+          "type": "integer",
+          "description": "Runtime or average episode runtime in minutes"
+        },
+        "tmdbRating": {
+          "type": "number",
+          "description": "TMDB vote average"
+        },
+        "seriesStatus": {
+          "type": "string",
+          "description": "TMDB TV status such as Returning Series or Ended",
+          "maxLength": 60
+        },
+        "status": {
+          "type": "string",
+          "description": "Watch status",
+          "pattern": "^(want_to_watch|watching|caught_up|watched|on_hold|dropped)$"
+        },
+        "rating": {
+          "type": "number",
+          "description": "User rating from 0.5 to 10 in 0.5 increments"
+        },
+        "publicNote": {
+          "type": "string",
+          "description": "Review or note shared with circle members",
+          "maxLength": 2000
+        },
+        "hasPrivateNote": {
+          "type": "boolean",
+          "description": "Indicates whether owner has a private note stored separately"
+        },
+        "watchedAt": {
+          "type": "string",
+          "description": "Editable watched date (YYYY-MM-DD)",
+          "maxLength": 20
+        },
+        "watchedEpisodes": {
+          "type": "array",
+          "description": "List of watched episode keys like S1E1",
+          "items": { "type": "string", "maxLength": 20 }
+        },
+        "airedEpisodesCount": {
+          "type": "integer",
+          "description": "Count of aired non-Specials episodes"
+        },
+        "totalSeasons": {
+          "type": "integer",
+          "description": "Count of regular seasons excluding Season 0"
+        },
+        "nextEpisode": {
+          "type": "object",
+          "description": "Next unwatched aired episode metadata for Up Next queue"
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO 8601 creation timestamp",
+          "maxLength": 40
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO 8601 update timestamp",
+          "maxLength": 40
+        }
+      },
+      "required": ["ownerId", "ownerName", "tmdbId", "mediaType", "title", "status", "createdAt", "updatedAt"]
+    },
+    "PrivateNote": {
+      "title": "Private Note",
+      "description": "Owner-only private note for a tracked movie or series",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the note owner",
+          "maxLength": 128
+        },
+        "tmdbId": {
+          "type": "integer",
+          "description": "TMDB numeric ID"
+        },
+        "mediaType": {
+          "type": "string",
+          "description": "movie or tv",
+          "pattern": "^(movie|tv)$"
+        },
+        "text": {
+          "type": "string",
+          "description": "Private personal note text",
+          "maxLength": 5000
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO 8601 update timestamp",
+          "maxLength": 40
+        }
+      },
+      "required": ["ownerId", "tmdbId", "mediaType", "text", "updatedAt"]
+    },
+    "SharedList": {
+      "title": "Shared Watchlist",
+      "description": "Collaborative watchlist shared among circle members",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Shared list title",
+          "maxLength": 100
+        },
+        "description": {
+          "type": "string",
+          "description": "Optional description",
+          "maxLength": 500
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Creator UID",
+          "maxLength": 128
+        },
+        "memberIds": {
+          "type": "array",
+          "description": "Circle member UIDs who belong to this list",
+          "items": { "type": "string", "maxLength": 128 }
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO 8601 creation timestamp",
+          "maxLength": 40
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO 8601 update timestamp",
+          "maxLength": 40
+        }
+      },
+      "required": ["name", "ownerId", "memberIds", "createdAt", "updatedAt"]
+    },
+    "SharedListItem": {
+      "title": "Shared Watchlist Item",
+      "description": "A movie or series queued in a collaborative shared watchlist",
+      "type": "object",
+      "properties": {
+        "listId": {
+          "type": "string",
+          "description": "Parent shared list ID",
+          "maxLength": 128
+        },
+        "tmdbId": {
+          "type": "integer",
+          "description": "TMDB numeric ID"
+        },
+        "mediaType": {
+          "type": "string",
+          "description": "movie or tv",
+          "pattern": "^(movie|tv)$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Movie or series title",
+          "maxLength": 200
+        },
+        "posterPath": {
+          "type": "string",
+          "description": "TMDB poster relative path",
+          "maxLength": 300
+        },
+        "releaseYear": {
+          "type": "string",
+          "description": "Release year",
+          "maxLength": 10
+        },
+        "tmdbRating": {
+          "type": "number",
+          "description": "TMDB vote average"
+        },
+        "addedBy": {
+          "type": "string",
+          "description": "UID of member who added the title",
+          "maxLength": 128
+        },
+        "addedByName": {
+          "type": "string",
+          "description": "Display name of member who added the title",
+          "maxLength": 80
+        },
+        "addedAt": {
+          "type": "string",
+          "description": "ISO 8601 timestamp",
+          "maxLength": 40
+        }
+      },
+      "required": ["listId", "tmdbId", "mediaType", "title", "addedBy", "addedByName", "addedAt"]
+    },
+    "ActivityEvent": {
+      "title": "Circle Activity Event",
+      "description": "Recent watching, rating, or watchlist activity visible to circle members",
+      "type": "object",
+      "properties": {
+        "actorId": {
+          "type": "string",
+          "description": "UID of user who performed the action",
+          "maxLength": 128
+        },
+        "actorName": {
+          "type": "string",
+          "description": "Display name of actor",
+          "maxLength": 80
+        },
+        "actorPhotoURL": {
+          "type": "string",
+          "description": "Photo URL of actor",
+          "maxLength": 500
+        },
+        "action": {
+          "type": "string",
+          "description": "Activity event type",
+          "pattern": "^(started|watched|caught_up|rated|reviewed|added_to_watchlist|added_to_shared_list)$"
+        },
+        "tmdbId": {
+          "type": "integer",
+          "description": "TMDB numeric ID"
+        },
+        "mediaType": {
+          "type": "string",
+          "description": "movie or tv",
+          "pattern": "^(movie|tv)$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Movie or series title",
+          "maxLength": 200
+        },
+        "posterPath": {
+          "type": "string",
+          "description": "TMDB poster relative path",
+          "maxLength": 300
+        },
+        "rating": {
+          "type": "number",
+          "description": "Optional rating attached to event"
+        },
+        "episodeLabel": {
+          "type": "string",
+          "description": "Optional episode label like S2 E4",
+          "maxLength": 40
+        },
+        "listName": {
+          "type": "string",
+          "description": "Optional shared list name",
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO 8601 timestamp",
+          "maxLength": 40
+        }
+      },
+      "required": ["actorId", "actorName", "action", "tmdbId", "mediaType", "title", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "PII-free private circle member profiles and streaming region preferences"
+    },
+    "/users_private/{userId}": {
+      "schema": "UserPrivate",
+      "description": "Owner-only PII written by server during circle enrollment"
+    },
+    "/circleConfig/{configId}": {
+      "schema": "CircleConfig",
+      "description": "Server-only singleton storing bootstrap admin metadata"
+    },
+    "/invites/{inviteId}": {
+      "schema": "Invite",
+      "description": "Admin-managed invite links for private circle onboarding"
+    },
+    "/entries/{entryId}": {
+      "schema": "MediaEntry",
+      "description": "Tracked movies and TV series with episode checklists, ratings, and circle-visible reviews"
+    },
+    "/privateNotes/{noteId}": {
+      "schema": "PrivateNote",
+      "description": "Owner-only private notes isolated from other circle members"
+    },
+    "/sharedLists/{listId}": {
+      "schema": "SharedList",
+      "description": "Collaborative watchlists shared between circle members"
+    },
+    "/sharedLists/{listId}/items/{itemId}": {
+      "schema": "SharedListItem",
+      "description": "Movies and series queued in a shared watchlist"
+    },
+    "/activity/{activityId}": {
+      "schema": "ActivityEvent",
+      "description": "Recent watching, rating, and shared-list events for the circle feed"
+    }
+  }
+}

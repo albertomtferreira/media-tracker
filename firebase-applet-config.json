@@ -1,0 +1,11 @@
+{
+  "apiKey": "AIzaSyDvjkvmEO0GWFqTjCqOtdHF3gVupnUQ8fw",
+  "appId": "1:986163991708:web:44fa630fee18fe8c2a0959",
+  "authDomain": "media-tracker-amf.firebaseapp.com",
+  "messagingSenderId": "986163991708",
+  "projectId": "media-tracker-amf",
+  "projectNumber": "986163991708",
+  "storageBucket": "media-tracker-amf.firebasestorage.app",
+  "version": "2",
+  "firestoreDatabaseId": "media-tracker-db"
+}

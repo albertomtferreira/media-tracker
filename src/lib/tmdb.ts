@@ -1,0 +1,411 @@
+import type {
+  MediaType,
+  TmdbCastMember,
+  TmdbEpisode,
+  TmdbGenre,
+  TmdbMediaSummary,
+  TmdbRegionProviders,
+  TmdbSeasonSummary,
+  TmdbTitleDetail,
+} from "./types";
+
+const TMDB_BASE = "https://api.themoviedb.org/3";
+
+interface CacheEntry<T> {
+  expiresAt: number;
+  value: T;
+}
+
+const cache = new Map<string, CacheEntry<unknown>>();
+
+export class TmdbConfigError extends Error {
+  code = "TMDB_NOT_CONFIGURED";
+  constructor() {
+    super(
+      "TMDB API credentials are not configured yet. Add TMDB_API_READ_ACCESS_TOKEN (or TMDB_API_KEY) to enable live movie and series search."
+    );
+  }
+}
+
+function getTmdbAuth(): { headers: Record<string, string>; apiKeyParam?: string } {
+  const readToken = process.env.TMDB_API_READ_ACCESS_TOKEN?.trim();
+  if (readToken) {
+    return {
+      headers: {
+        Authorization: `Bearer ${readToken}`,
+        Accept: "application/json",
+      },
+    };
+  }
+  const apiKey = process.env.TMDB_API_KEY?.trim();
+  if (apiKey) {
+    return {
+      headers: { Accept: "application/json" },
+      apiKeyParam: apiKey,
+    };
+  }
+  throw new TmdbConfigError();
+}
+
+export function isTmdbConfigured(): boolean {
+  return Boolean(
+    process.env.TMDB_API_READ_ACCESS_TOKEN?.trim() ||
+      process.env.TMDB_API_KEY?.trim()
+  );
+}
+
+async function tmdbFetch<T>(
+  path: string,
+  params: Record<string, string | number | undefined> = {},
+  ttlMs = 5 * 60 * 1000
+): Promise<T> {
+  const { headers, apiKeyParam } = getTmdbAuth();
+  const url = new URL(`${TMDB_BASE}${path}`);
+  if (apiKeyParam) {
+    url.searchParams.set("api_key", apiKeyParam);
+  }
+  url.searchParams.set("language", "en-US");
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== "") {
+      url.searchParams.set(k, String(v));
+    }
+  }
+
+  const cacheKey = url.pathname + "?" + url.searchParams.toString().replace(/api_key=[^&]+/, "");
+  const cached = cache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.value as T;
+  }
+
+  const res = await fetch(url.toString(), {
+    headers,
+    next: { revalidate: Math.floor(ttlMs / 1000) },
+  });
+
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`TMDB API error (${res.status}): ${body.slice(0, 200)}`);
+  }
+
+  const data = (await res.json()) as T;
+  cache.set(cacheKey, { expiresAt: Date.now() + ttlMs, value: data });
+  if (cache.size > 500) {
+    const firstKey = cache.keys().next().value;
+    if (firstKey) cache.delete(firstKey);
+  }
+  return data;
+}
+
+interface RawTmdbResult {
+  id: number;
+  media_type?: string;
+  title?: string;
+  name?: string;
+  overview?: string;
+  poster_path?: string | null;
+  backdrop_path?: string | null;
+  release_date?: string;
+  first_air_date?: string;
+  vote_average?: number;
+  genre_ids?: number[];
+}
+
+function normalizeSummary(
+  item: RawTmdbResult,
+  forcedType?: MediaType
+): TmdbMediaSummary | null {
+  const type = forcedType || (item.media_type === "movie" || item.media_type === "tv" ? item.media_type : null);
+  if (!type) return null;
+  const rawDate = type === "movie" ? item.release_date : item.first_air_date;
+  return {
+    tmdbId: item.id,
+    mediaType: type,
+    title: (type === "movie" ? item.title : item.name) || "Untitled",
+    overview: item.overview || "",
+    posterPath: item.poster_path || null,
+    backdropPath: item.backdrop_path || null,
+    releaseYear: rawDate ? rawDate.slice(0, 4) : "",
+    tmdbRating: Number((item.vote_average || 0).toFixed(1)),
+    genreIds: item.genre_ids || [],
+  };
+}
+
+export async function searchTmdb(
+  query: string,
+  page = 1,
+  type: "all" | MediaType = "all"
+): Promise<{ results: TmdbMediaSummary[]; page: number; totalPages: number; totalResults: number }> {
+  const endpoint =
+    type === "movie"
+      ? "/search/movie"
+      : type === "tv"
+      ? "/search/tv"
+      : "/search/multi";
+
+  const data = await tmdbFetch<{
+    results: RawTmdbResult[];
+    page: number;
+    total_pages: number;
+    total_results: number;
+  }>(endpoint, { query, page, include_adult: "false" });
+
+  const results = (data.results || [])
+    .map((r) => normalizeSummary(r, type === "all" ? undefined : type))
+    .filter((r): r is TmdbMediaSummary => r !== null);
+
+  return {
+    results,
+    page: data.page || 1,
+    totalPages: Math.min(data.total_pages || 1, 50),
+    totalResults: data.total_results || results.length,
+  };
+}
+
+export async function discoverTmdb(opts: {
+  mode: "trending" | "popular" | "discover";
+  type: "all" | MediaType;
+  genre?: string;
+  year?: string;
+  page?: number;
+}): Promise<{ results: TmdbMediaSummary[]; page: number; totalPages: number }> {
+  const page = opts.page || 1;
+
+  if (opts.mode === "trending" && !opts.genre && !opts.year) {
+    const path = `/trending/${opts.type}/week`;
+    const data = await tmdbFetch<{
+      results: RawTmdbResult[];
+      page: number;
+      total_pages: number;
+    }>(path, { page });
+
+    return {
+      results: (data.results || [])
+        .map((r) => normalizeSummary(r, opts.type === "all" ? undefined : opts.type))
+        .filter((r): r is TmdbMediaSummary => r !== null),
+      page: data.page || 1,
+      totalPages: Math.min(data.total_pages || 1, 50),
+    };
+  }
+
+  const effectiveType: MediaType = opts.type === "tv" ? "tv" : "movie";
+  const path =
+    opts.mode === "popular" && !opts.genre && !opts.year
+      ? `/${effectiveType}/popular`
+      : `/discover/${effectiveType}`;
+
+  const params: Record<string, string | number | undefined> = {
+    page,
+    include_adult: "false",
+    sort_by: "popularity.desc",
+    with_genres: opts.genre,
+  };
+  if (opts.year) {
+    if (effectiveType === "movie") {
+      params.primary_release_year = opts.year;
+    } else {
+      params.first_air_date_year = opts.year;
+    }
+  }
+
+  const data = await tmdbFetch<{
+    results: RawTmdbResult[];
+    page: number;
+    total_pages: number;
+  }>(path, params);
+
+  return {
+    results: (data.results || [])
+      .map((r) => normalizeSummary(r, effectiveType))
+      .filter((r): r is TmdbMediaSummary => r !== null),
+    page: data.page || 1,
+    totalPages: Math.min(data.total_pages || 1, 50),
+  };
+}
+
+export async function getTmdbGenres(): Promise<{ movie: TmdbGenre[]; tv: TmdbGenre[] }> {
+  const [movieRes, tvRes] = await Promise.all([
+    tmdbFetch<{ genres: TmdbGenre[] }>("/genre/movie/list", {}, 60 * 60 * 1000),
+    tmdbFetch<{ genres: TmdbGenre[] }>("/genre/tv/list", {}, 60 * 60 * 1000),
+  ]);
+  return {
+    movie: movieRes.genres || [],
+    tv: tvRes.genres || [],
+  };
+}
+
+interface RawProviderItem {
+  provider_id: number;
+  provider_name: string;
+  logo_path: string;
+}
+
+interface RawRegionProviderBlock {
+  link?: string;
+  flatrate?: RawProviderItem[];
+  rent?: RawProviderItem[];
+  buy?: RawProviderItem[];
+  free?: RawProviderItem[];
+}
+
+export async function getTmdbTitleDetail(
+  type: MediaType,
+  id: number
+): Promise<TmdbTitleDetail> {
+  const raw = await tmdbFetch<{
+    id: number;
+    title?: string;
+    name?: string;
+    tagline?: string;
+    overview?: string;
+    poster_path?: string | null;
+    backdrop_path?: string | null;
+    release_date?: string;
+    first_air_date?: string;
+    runtime?: number;
+    episode_run_time?: number[];
+    vote_average?: number;
+    vote_count?: number;
+    genres?: { id: number; name: string }[];
+    status?: string;
+    number_of_seasons?: number;
+    number_of_episodes?: number;
+    seasons?: {
+      id: number;
+      season_number: number;
+      name: string;
+      episode_count: number;
+      air_date: string | null;
+      poster_path: string | null;
+      overview: string;
+    }[];
+    credits?: {
+      cast?: {
+        id: number;
+        name: string;
+        character: string;
+        profile_path: string | null;
+      }[];
+    };
+    "watch/providers"?: {
+      results?: Record<string, RawRegionProviderBlock>;
+    };
+    videos?: {
+      results?: { key: string; site: string; type: string; official?: boolean }[];
+    };
+    recommendations?: {
+      results?: RawTmdbResult[];
+    };
+  }>(`/${type}/${id}`, {
+    append_to_response: "credits,watch/providers,videos,recommendations",
+  }, 15 * 60 * 1000);
+
+  const releaseDate = (type === "movie" ? raw.release_date : raw.first_air_date) || "";
+  const runtimeMinutes =
+    type === "movie"
+      ? raw.runtime || null
+      : raw.episode_run_time && raw.episode_run_time.length > 0
+      ? raw.episode_run_time[0]
+      : null;
+
+  const seasons: TmdbSeasonSummary[] = (raw.seasons || []).map((s) => ({
+    id: s.id,
+    seasonNumber: s.season_number,
+    name: s.name,
+    episodeCount: s.episode_count || 0,
+    airDate: s.air_date || null,
+    posterPath: s.poster_path || null,
+    overview: s.overview || "",
+  }));
+
+  const cast: TmdbCastMember[] = (raw.credits?.cast || []).slice(0, 12).map((c) => ({
+    id: c.id,
+    name: c.name,
+    character: c.character || "",
+    profilePath: c.profile_path || null,
+  }));
+
+  const providersByRegion: Record<string, TmdbRegionProviders> = {};
+  const rawProviders = raw["watch/providers"]?.results || {};
+  const mapList = (list?: RawProviderItem[]) =>
+    (list || []).map((p) => ({
+      providerId: p.provider_id,
+      providerName: p.provider_name,
+      logoPath: p.logo_path,
+    }));
+
+  for (const [regionCode, block] of Object.entries(rawProviders)) {
+    providersByRegion[regionCode] = {
+      link: block.link,
+      flatrate: mapList(block.flatrate),
+      rent: mapList(block.rent),
+      buy: mapList(block.buy),
+      free: mapList(block.free),
+    };
+  }
+
+  const videos = raw.videos?.results || [];
+  const trailer =
+    videos.find((v) => v.site === "YouTube" && v.type === "Trailer" && v.official) ||
+    videos.find((v) => v.site === "YouTube" && v.type === "Trailer") ||
+    videos.find((v) => v.site === "YouTube");
+
+  const recommendations = (raw.recommendations?.results || [])
+    .slice(0, 10)
+    .map((r) => normalizeSummary(r, type))
+    .filter((r): r is TmdbMediaSummary => r !== null);
+
+  return {
+    tmdbId: raw.id,
+    mediaType: type,
+    title: (type === "movie" ? raw.title : raw.name) || "Untitled",
+    tagline: raw.tagline || "",
+    overview: raw.overview || "",
+    posterPath: raw.poster_path || null,
+    backdropPath: raw.backdrop_path || null,
+    releaseDate,
+    releaseYear: releaseDate ? releaseDate.slice(0, 4) : "",
+    runtimeMinutes,
+    tmdbRating: Number((raw.vote_average || 0).toFixed(1)),
+    voteCount: raw.vote_count || 0,
+    genres: raw.genres || [],
+    seriesStatus: raw.status || "",
+    numberOfSeasons: raw.number_of_seasons || 0,
+    numberOfEpisodes: raw.number_of_episodes || 0,
+    seasons,
+    cast,
+    providersByRegion,
+    trailerKey: trailer?.key || null,
+    recommendations,
+  };
+}
+
+export async function getTmdbSeasonEpisodes(
+  tvId: number,
+  seasonNumber: number
+): Promise<TmdbEpisode[]> {
+  const raw = await tmdbFetch<{
+    episodes?: {
+      id: number;
+      season_number: number;
+      episode_number: number;
+      name: string;
+      overview: string;
+      air_date: string | null;
+      runtime: number | null;
+      still_path: string | null;
+      vote_average: number;
+    }[];
+  }>(`/tv/${tvId}/season/${seasonNumber}`, {}, 15 * 60 * 1000);
+
+  return (raw.episodes || []).map((ep) => ({
+    id: ep.id,
+    seasonNumber: ep.season_number,
+    episodeNumber: ep.episode_number,
+    name: ep.name || `Episode ${ep.episode_number}`,
+    overview: ep.overview || "",
+    airDate: ep.air_date || null,
+    runtime: ep.runtime || null,
+    stillPath: ep.still_path || null,
+    voteAverage: Number((ep.vote_average || 0).toFixed(1)),
+  }));
+}
