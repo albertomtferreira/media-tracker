@@ -39,6 +39,7 @@ const CATEGORY_LABELS: Record<NotificationCategory, { label: string; tone: strin
   shared_list: { label: "Shared List", tone: "amber" },
   friend_review: { label: "Friend Review", tone: "slate" },
   invite: { label: "Circle Invite", tone: "gold" },
+  activity_interaction: { label: "Circle Activity", tone: "sky" },
 };
 
 export default function NotificationsPage() {
@@ -48,7 +49,7 @@ export default function NotificationsPage() {
     profile,
     notifications,
     unreadCount,
-    signInWithGoogle,
+    openSignInModal,
   } = useApp();
 
   const [filter, setFilter] = useState<FilterTab>("all");
@@ -80,7 +81,8 @@ export default function NotificationsPage() {
         return (
           n.category === "shared_list" ||
           n.category === "friend_review" ||
-          n.category === "invite"
+          n.category === "invite" ||
+          n.category === "activity_interaction"
         );
       }
       return true;
@@ -116,13 +118,13 @@ export default function NotificationsPage() {
       <div className="empty-state">
         <Bell size={30} className="muted" />
         <h1>Notification Center</h1>
-        <p>Sign in with Google to view new episode alerts, streaming drops, and circle updates.</p>
+        <p>Sign in to view new episode alerts, streaming drops, and circle updates.</p>
         <button
           type="button"
           className="btn btn-primary"
-          onClick={() => void signInWithGoogle()}
+          onClick={openSignInModal}
         >
-          Sign in with Google
+          Sign in
         </button>
       </div>
     );

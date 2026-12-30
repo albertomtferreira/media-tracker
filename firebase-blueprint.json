@@ -44,6 +44,22 @@
           "type": "object",
           "description": "Per-category notification opt-in boolean flags"
         },
+        "mediaPrefs": {
+          "type": "object",
+          "description": "User movie/series taste preferences (favoriteGenres, dislikedGenres, formatFocus, languages, minRating)"
+        },
+        "activityPrivacy": {
+          "type": "object",
+          "description": "Global and per-circle activity publishing opt-in/opt-out preferences"
+        },
+        "onboardingCompleted": {
+          "type": "boolean",
+          "description": "Whether the user completed the guided onboarding wizard"
+        },
+        "onboardingDismissed": {
+          "type": "boolean",
+          "description": "Whether the user dismissed the onboarding prompt"
+        },
         "createdAt": {
           "type": "string",
           "description": "ISO 8601 creation timestamp",
@@ -537,6 +553,18 @@
           "description": "Optional shared list name",
           "maxLength": 100
         },
+        "reactions": {
+          "type": "object",
+          "description": "Map of reaction emoji to array of circle member UIDs"
+        },
+        "reactionNames": {
+          "type": "object",
+          "description": "Map of reacting member UID to display name"
+        },
+        "commentsCount": {
+          "type": "integer",
+          "description": "Count of short replies on this activity event"
+        },
         "createdAt": {
           "type": "string",
           "description": "ISO 8601 timestamp",
@@ -544,6 +572,19 @@
         }
       },
       "required": ["circleId", "actorId", "actorName", "action", "tmdbId", "mediaType", "title", "createdAt"]
+    },
+    "ActivityComment": {
+      "title": "Circle Activity Reply",
+      "description": "Short server-written reply on an isolated circle activity event (up to 280 chars)",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "maxLength": 128 },
+        "authorName": { "type": "string", "maxLength": 80 },
+        "authorPhotoURL": { "type": "string", "maxLength": 500 },
+        "text": { "type": "string", "maxLength": 280 },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["authorId", "authorName", "text", "createdAt"]
     },
     "AppNotification": {
       "title": "App Notification",
@@ -553,7 +594,7 @@
         "recipientId": { "type": "string", "maxLength": 128 },
         "category": {
           "type": "string",
-          "pattern": "^(episode|premiere|streaming|shared_list|friend_review|invite|person_release)$"
+          "pattern": "^(episode|premiere|streaming|shared_list|friend_review|invite|person_release|activity_interaction)$"
         },
         "title": { "type": "string", "maxLength": 140 },
         "body": { "type": "string", "maxLength": 400 },
@@ -607,7 +648,7 @@
   "firestore": {
     "/users/{userId}": {
       "schema": "UserProfile",
-      "description": "Owner-only user profile and streaming/notification preferences (server-written via API)"
+      "description": "Owner-only user profile, taste preferences, activity privacy, and streaming/notification preferences (server-written via API)"
     },
     "/users_private/{userId}": {
       "schema": "UserPrivate",
@@ -623,7 +664,11 @@
     },
     "/circles/{circleId}/activity/{activityId}": {
       "schema": "ActivityEvent",
-      "description": "Circle-isolated activity feed readable only by members of the parent circle (server-written)"
+      "description": "Circle-isolated activity feed with emoji reactions readable only by members of the parent circle (server-written)"
+    },
+    "/circles/{circleId}/activity/{activityId}/comments/{commentId}": {
+      "schema": "ActivityComment",
+      "description": "Short replies on a circle activity item readable only by members of the parent circle (server-written)"
     },
     "/invites/{inviteId}": {
       "schema": "Invite",

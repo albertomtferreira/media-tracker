@@ -68,6 +68,8 @@ export function isCategoryEnabled(
       return merged.invites;
     case "person_release":
       return merged.followedPeople ?? true;
+    case "activity_interaction":
+      return merged.activityInteractions ?? true;
     default:
       return true;
   }

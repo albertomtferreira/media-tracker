@@ -3,7 +3,14 @@
 import React, { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ChevronLeft, ChevronRight, SlidersHorizontal, User } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  SlidersHorizontal,
+  Sparkles,
+  Tv,
+  User,
+} from "lucide-react";
 import { useApp } from "@/components/AppProvider";
 import { MediaCard } from "@/components/MediaCard";
 import { SearchAutocomplete } from "@/components/SearchAutocomplete";
@@ -15,16 +22,22 @@ import type {
   TmdbPersonSummary,
 } from "@/lib/types";
 
+type BrowseMode = "for_you" | "trending" | "popular";
+
 function DiscoverContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { profile, myEntries } = useApp();
+  const { firebaseUser, profile, myEntries, openOnboarding, getIdToken } = useApp();
 
   const initialQuery = searchParams.get("q") || "";
+  const initialModeParam = searchParams.get("mode");
   const [queryText, setQueryText] = useState(initialQuery);
   const [debouncedQuery, setDebouncedQuery] = useState(initialQuery);
 
-  const [mode, setMode] = useState<"trending" | "popular">("trending");
+  const [mode, setMode] = useState<BrowseMode>(
+    initialModeParam === "for_you" ? "for_you" : "trending"
+  );
+  const [onMyServices, setOnMyServices] = useState(false);
   const [mediaFilter, setMediaFilter] = useState<"all" | MediaType>("all");
   const [genreId, setGenreId] = useState("");
   const [year, setYear] = useState("");
@@ -40,12 +53,20 @@ function DiscoverContent() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const hasUserServices = Boolean(
+    profile?.streamingServiceIds && profile.streamingServiceIds.length > 0
+  );
+
   useEffect(() => {
     const urlQ = searchParams.get("q") || "";
+    const urlMode = searchParams.get("mode");
     setQueryText(urlQ);
     setDebouncedQuery(urlQ);
+    if (urlMode === "for_you" && profile) {
+      setMode("for_you");
+    }
     setPage(1);
-  }, [searchParams]);
+  }, [searchParams, profile?.uid]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -69,43 +90,79 @@ function DiscoverContent() {
     setLoading(true);
     setError(null);
 
-    const url = debouncedQuery
-      ? `/api/tmdb/search?q=${encodeURIComponent(debouncedQuery)}&type=${mediaFilter}&page=${page}`
-      : `/api/tmdb/discover?mode=${genreId || year ? "discover" : mode}&type=${
-          (genreId || year) && mediaFilter === "all" ? "movie" : mediaFilter
-        }&genre=${encodeURIComponent(genreId)}&year=${encodeURIComponent(year)}&page=${page}`;
+    const run = async () => {
+      try {
+        if (!debouncedQuery && mode === "for_you" && firebaseUser && profile) {
+          const token = await getIdToken();
+          if (!token) throw new Error("Sign in to view personalized recommendations.");
+          const res = await fetch(
+            `/api/tmdb/for-you?page=${page}&onMyServices=${onMyServices ? "true" : "false"}&type=${mediaFilter}`,
+            { headers: { Authorization: `Bearer ${token}` } }
+          );
+          const data = (await res.json()) as {
+            results?: TmdbMediaSummary[];
+            totalPages?: number;
+            error?: string;
+          };
+          if (!res.ok) throw new Error(data.error || "Failed to load For You feed");
+          if (!cancelled) {
+            setResults(data.results || []);
+            setPeople([]);
+            setTotalPages(data.totalPages || 1);
+          }
+          return;
+        }
 
-    fetch(url)
-      .then(async (res) => {
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Failed to fetch titles");
-        return data as {
-          results: TmdbMediaSummary[];
+        const effectiveMode = mode === "for_you" ? "trending" : mode;
+        const url = debouncedQuery
+          ? `/api/tmdb/search?q=${encodeURIComponent(debouncedQuery)}&type=${mediaFilter}&page=${page}`
+          : `/api/tmdb/discover?mode=${genreId || year ? "discover" : effectiveMode}&type=${
+              (genreId || year) && mediaFilter === "all" ? "movie" : mediaFilter
+            }&genre=${encodeURIComponent(genreId)}&year=${encodeURIComponent(year)}&page=${page}`;
+
+        const res = await fetch(url);
+        const data = (await res.json()) as {
+          results?: TmdbMediaSummary[];
           people?: TmdbPersonSummary[];
-          totalPages: number;
+          totalPages?: number;
+          error?: string;
         };
-      })
-      .then((data) => {
-        if (cancelled) return;
-        setResults(data.results || []);
-        setPeople(debouncedQuery ? data.people || [] : []);
-        setTotalPages(data.totalPages || 1);
-      })
-      .catch((err) => {
+        if (!res.ok) throw new Error(data.error || "Failed to fetch titles");
+        if (!cancelled) {
+          setResults(data.results || []);
+          setPeople(debouncedQuery ? data.people || [] : []);
+          setTotalPages(data.totalPages || 1);
+        }
+      } catch (err) {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : "Could not load catalog");
           setResults([]);
           setPeople([]);
         }
-      })
-      .finally(() => {
+      } finally {
         if (!cancelled) setLoading(false);
-      });
+      }
+    };
+
+    void run();
 
     return () => {
       cancelled = true;
     };
-  }, [debouncedQuery, mode, mediaFilter, genreId, year, page]);
+  }, [
+    debouncedQuery,
+    mode,
+    onMyServices,
+    mediaFilter,
+    genreId,
+    year,
+    page,
+    firebaseUser,
+    profile?.uid,
+    JSON.stringify(profile?.mediaPrefs || {}),
+    JSON.stringify(profile?.streamingServiceIds || []),
+    getIdToken,
+  ]);
 
   const entryLookup = useMemo(() => {
     const map = new Map<string, (typeof myEntries)[number]>();
@@ -125,8 +182,8 @@ function DiscoverContent() {
         <div>
           <h1>Discover &amp; Search</h1>
           <p className="page-subtitle">
-            Search movies, TV series, cast, and directors — hover any card for a quick snapshot or
-            one-click status update.
+            Search movies, TV series, cast, and directors — or browse your personalized{" "}
+            <strong>For You</strong> feed tailored to your genres and subscriptions.
           </p>
         </div>
       </div>
@@ -176,6 +233,22 @@ function DiscoverContent() {
           <div className="row-wrap">
             <SlidersHorizontal size={15} className="muted" />
             <div className="pill-group" role="group" aria-label="Browse mode">
+              {profile && (
+                <button
+                  type="button"
+                  id="discover-for-you-tab"
+                  className={`pill-btn ${mode === "for_you" ? "active" : ""}`}
+                  onClick={() => {
+                    setMode("for_you");
+                    setGenreId("");
+                    setYear("");
+                    setPage(1);
+                  }}
+                >
+                  <Sparkles size={13} style={{ marginRight: 4, verticalAlign: "-2px" }} />
+                  For You
+                </button>
+              )}
               <button
                 type="button"
                 className={`pill-btn ${mode === "trending" ? "active" : ""}`}
@@ -198,60 +271,87 @@ function DiscoverContent() {
               </button>
             </div>
 
-            <select
-              id="discover-genre-select"
-              className="select"
-              value={genreId}
-              onChange={(e) => {
-                setGenreId(e.target.value);
-                if (e.target.value && mediaFilter === "all") {
-                  setMediaFilter("movie");
-                }
-                setPage(1);
-              }}
-              aria-label="Filter by genre"
-            >
-              <option value="">All Genres</option>
-              {activeGenres.map((g) => (
-                <option key={g.id} value={String(g.id)}>
-                  {g.name}
-                </option>
-              ))}
-            </select>
+            {mode === "for_you" && profile ? (
+              <>
+                {hasUserServices && (
+                  <button
+                    type="button"
+                    id="discover-my-services-toggle"
+                    className={`taste-chip ${onMyServices ? "active" : ""}`}
+                    onClick={() => {
+                      setOnMyServices((v) => !v);
+                      setPage(1);
+                    }}
+                  >
+                    <Tv size={13} /> On My Services Only ({profile.region})
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={openOnboarding}
+                >
+                  Tune Taste Preferences
+                </button>
+              </>
+            ) : (
+              <>
+                <select
+                  id="discover-genre-select"
+                  className="select"
+                  value={genreId}
+                  onChange={(e) => {
+                    setGenreId(e.target.value);
+                    if (e.target.value && mediaFilter === "all") {
+                      setMediaFilter("movie");
+                    }
+                    setPage(1);
+                  }}
+                  aria-label="Filter by genre"
+                >
+                  <option value="">All Genres</option>
+                  {activeGenres.map((g) => (
+                    <option key={g.id} value={String(g.id)}>
+                      {g.name}
+                    </option>
+                  ))}
+                </select>
 
-            <select
-              id="discover-year-select"
-              className="select"
-              value={year}
-              onChange={(e) => {
-                setYear(e.target.value);
-                if (e.target.value && mediaFilter === "all") {
-                  setMediaFilter("movie");
-                }
-                setPage(1);
-              }}
-              aria-label="Filter by release year"
-            >
-              <option value="">Any Year</option>
-              {yearOptions.map((y) => (
-                <option key={y} value={y}>
-                  {y}
-                </option>
-              ))}
-            </select>
+                <select
+                  id="discover-year-select"
+                  className="select"
+                  value={year}
+                  onChange={(e) => {
+                    setYear(e.target.value);
+                    if (e.target.value && mediaFilter === "all") {
+                      setMediaFilter("movie");
+                    }
+                    setPage(1);
+                  }}
+                  aria-label="Filter by release year"
+                >
+                  <option value="">Any Year</option>
+                  {yearOptions.map((y) => (
+                    <option key={y} value={y}>
+                      {y}
+                    </option>
+                  ))}
+                </select>
 
-            {(genreId || year) && (
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={() => {
-                  setGenreId("");
-                  setYear("");
-                  setPage(1);
-                }}
-              >
-                Clear filters
-              </button>
+                {(genreId || year) && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => {
+                      setGenreId("");
+                      setYear("");
+                      setPage(1);
+                    }}
+                  >
+                    Clear filters
+                  </button>
+                )}
+              </>
             )}
           </div>
         )}
@@ -308,7 +408,11 @@ function DiscoverContent() {
       ) : results.length === 0 && people.length === 0 ? (
         <div className="empty-state">
           <h3>No matching titles</h3>
-          <p>Try a different title, person name, or clear your genre/year filters.</p>
+          <p>
+            {mode === "for_you"
+              ? "Try relaxing your taste filters or turning off 'On My Services Only'."
+              : "Try a different title, person name, or clear your genre/year filters."}
+          </p>
         </div>
       ) : results.length > 0 ? (
         <>

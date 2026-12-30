@@ -11,6 +11,9 @@ export async function POST(
   try {
     const decoded = await verifyRequestAuth(request);
     const { listId } = await context.params;
+    if (!listId || !/^[a-zA-Z0-9_-]{1,128}$/.test(listId)) {
+      return NextResponse.json({ error: "Invalid listId" }, { status: 400 });
+    }
     const body = (await request.json().catch(() => ({}))) as {
       tmdbId?: number;
       mediaType?: MediaType;
@@ -154,24 +157,38 @@ export async function POST(
         });
       }
 
-      const actRef = db
-        .collection("circles")
-        .doc(list.circleId)
-        .collection("activity")
-        .doc();
-      batch.set(actRef, {
-        circleId: list.circleId,
-        actorId: targetUid,
-        actorName: profile.displayName.slice(0, 80),
-        actorPhotoURL: safePhoto,
-        action: "watched",
-        tmdbId,
-        mediaType,
-        title,
-        posterPath,
-        listName: list.name.slice(0, 100),
-        createdAt: now,
-      });
+      const privacy = profile.activityPrivacy;
+      const canPublish =
+        !privacy ||
+        (privacy.publishByDefault &&
+          !(
+            Array.isArray(privacy.disabledCircleIds) &&
+            privacy.disabledCircleIds.includes(list.circleId)
+          ));
+
+      if (canPublish) {
+        const actRef = db
+          .collection("circles")
+          .doc(list.circleId)
+          .collection("activity")
+          .doc();
+        batch.set(actRef, {
+          circleId: list.circleId,
+          actorId: targetUid,
+          actorName: profile.displayName.slice(0, 80),
+          actorPhotoURL: safePhoto,
+          action: "watched",
+          tmdbId,
+          mediaType,
+          title,
+          posterPath,
+          listName: list.name.slice(0, 100),
+          reactions: {},
+          reactionNames: {},
+          commentsCount: 0,
+          createdAt: now,
+        });
+      }
     }
 
     await batch.commit();

@@ -2,8 +2,14 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import {
+  EmailAuthProvider,
   GoogleAuthProvider,
+  isSignInWithEmailLink,
+  linkWithCredential,
+  linkWithPopup,
   onAuthStateChanged,
+  sendSignInLinkToEmail,
+  signInWithEmailLink,
   signInWithPopup,
   signOut as firebaseSignOut,
   type User,
@@ -54,7 +60,27 @@ interface AppContextValue {
   signInError: string | null;
   isEmbeddedPreview: boolean;
   standaloneUrl: string;
+  signInModalOpen: boolean;
+  openSignInModal: () => void;
+  closeSignInModal: () => void;
+  pendingEmailLinkConfirmation: boolean;
+  emailLinkMode: "signin" | "link";
+  linkedProviders: string[];
+  onboardingOpen: boolean;
+  openOnboarding: () => void;
+  closeOnboarding: () => void;
   signInWithGoogle: () => Promise<User | null>;
+  sendEmailSignInLink: (
+    email: string,
+    redirectPath?: string
+  ) => Promise<{ ok: boolean; error?: string }>;
+  completeEmailSignInLink: (
+    emailOverride?: string
+  ) => Promise<{ ok: boolean; error?: string }>;
+  linkGoogleAccount: () => Promise<{ ok: boolean; error?: string }>;
+  sendEmailLinkForAccountLinking: (
+    email: string
+  ) => Promise<{ ok: boolean; error?: string }>;
   signOut: () => Promise<void>;
   refreshMembership: () => Promise<void>;
   redeemInviteCode: (
@@ -64,8 +90,37 @@ interface AppContextValue {
 }
 
 const ACTIVE_CIRCLE_STORAGE_KEY = "mt-active-circle";
+const EMAIL_LINK_STORAGE_KEY = "mt-email-signin";
 
 const AppContext = createContext<AppContextValue | null>(null);
+
+function friendlyAuthError(err: unknown): string {
+  const code =
+    typeof err === "object" && err !== null && "code" in err
+      ? String((err as { code?: string }).code)
+      : "";
+  switch (code) {
+    case "auth/account-exists-with-different-credential":
+    case "auth/credential-already-in-use":
+    case "auth/email-already-in-use":
+      return "This email is already associated with another sign-in method. Sign in with your original method first, then link additional methods in Settings.";
+    case "auth/provider-already-linked":
+      return "That sign-in method is already linked to your account.";
+    case "auth/invalid-action-code":
+    case "auth/expired-action-code":
+      return "This magic sign-in link has expired or was already used. Request a fresh link.";
+    case "auth/invalid-email":
+      return "Please enter a valid email address.";
+    case "auth/popup-blocked":
+    case "auth/popup-closed-by-user":
+    case "auth/cancelled-popup-request":
+      return "The sign-in popup was blocked or closed. Try again or open the app in a standalone browser tab.";
+    case "auth/unauthorized-domain":
+      return "Sign-in domain is still propagating or needs to be opened in a standalone browser tab.";
+    default:
+      return err instanceof Error ? err.message : "Could not complete authentication.";
+  }
+}
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
@@ -84,6 +139,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [signInError, setSignInError] = useState<string | null>(null);
   const [isEmbeddedPreview, setIsEmbeddedPreview] = useState(false);
   const [standaloneUrl, setStandaloneUrl] = useState("");
+  const [signInModalOpen, setSignInModalOpen] = useState(false);
+  const [pendingEmailLinkConfirmation, setPendingEmailLinkConfirmation] = useState(false);
+  const [emailLinkMode, setEmailLinkMode] = useState<"signin" | "link">("signin");
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
+  const [providerVersion, setProviderVersion] = useState(0);
 
   useEffect(() => {
     const saved = window.localStorage.getItem("mt-theme");
@@ -143,10 +203,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const data = (await res.json()) as {
         member: boolean;
         profile: UserProfile | null;
+        bootstrapped?: boolean;
       };
       if (data.member && data.profile) {
         setProfile(data.profile);
         setNeedsInvite(false);
+        if (data.bootstrapped && !data.profile.onboardingCompleted) {
+          setOnboardingOpen(true);
+        }
       } else {
         setProfile(null);
         setNeedsInvite(true);
@@ -156,6 +220,89 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setProfile(null);
     }
   }, []);
+
+  const stripEmailLinkQueryParams = useCallback(() => {
+    try {
+      const cleanUrl = new URL(window.location.href);
+      for (const k of ["apiKey", "oobCode", "mode", "lang", "continueUrl", "linkEmail"]) {
+        cleanUrl.searchParams.delete(k);
+      }
+      window.history.replaceState({}, document.title, cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+    } catch {
+      // ignore history errors
+    }
+  }, []);
+
+  const completeEmailSignInLink = useCallback(
+    async (emailOverride?: string): Promise<{ ok: boolean; error?: string }> => {
+      if (typeof window === "undefined") return { ok: false, error: "Unavailable" };
+      const href = window.location.href;
+      if (!isSignInWithEmailLink(auth, href)) {
+        return { ok: false, error: "Invalid sign-in link." };
+      }
+
+      const email = (
+        emailOverride ||
+        window.localStorage.getItem(EMAIL_LINK_STORAGE_KEY) ||
+        ""
+      ).trim();
+
+      if (!email) {
+        setPendingEmailLinkConfirmation(true);
+        setSignInModalOpen(true);
+        return { ok: false, error: "Please confirm your email address to complete sign-in." };
+      }
+
+      try {
+        const urlObj = new URL(href);
+        const isLinkFlow = urlObj.searchParams.get("linkEmail") === "1";
+
+        if (isLinkFlow && auth.currentUser) {
+          const cred = EmailAuthProvider.credentialWithLink(email, href);
+          await linkWithCredential(auth.currentUser, cred);
+          setProviderVersion((v) => v + 1);
+        } else {
+          const result = await signInWithEmailLink(auth, email, href);
+          await checkMembership(result.user);
+        }
+
+        window.localStorage.removeItem(EMAIL_LINK_STORAGE_KEY);
+        setPendingEmailLinkConfirmation(false);
+        setSignInModalOpen(false);
+        setSignInError(null);
+        stripEmailLinkQueryParams();
+        return { ok: true };
+      } catch (err) {
+        const message = friendlyAuthError(err);
+        setSignInError(message);
+        return { ok: false, error: message };
+      }
+    },
+    [checkMembership, stripEmailLinkQueryParams]
+  );
+
+  // Automatically complete Email Magic Link sign-in or linking when user lands from email
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const href = window.location.href;
+    if (!isSignInWithEmailLink(auth, href)) return;
+
+    const urlObj = new URL(href);
+    const isLinkFlow = urlObj.searchParams.get("linkEmail") === "1";
+    setEmailLinkMode(isLinkFlow ? "link" : "signin");
+
+    const savedEmail = window.localStorage.getItem(EMAIL_LINK_STORAGE_KEY);
+    if (!savedEmail) {
+      setPendingEmailLinkConfirmation(true);
+      setSignInModalOpen(true);
+      return;
+    }
+
+    // If linking to an existing signed-in user, wait until authLoading resolves
+    if (isLinkFlow && authLoading) return;
+
+    void completeEmailSignInLink(savedEmail);
+  }, [authLoading, completeEmailSignInLink]);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
@@ -171,6 +318,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setRecentActivity([]);
         setNotifications([]);
         setPushSubscriptions([]);
+        setOnboardingOpen(false);
         setAuthLoading(false);
         return;
       }
@@ -188,7 +336,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     const unsubs: Unsubscribe[] = [];
 
-    // Owner-only user profile listener (other users' profiles are isolated per circle)
     unsubs.push(
       onSnapshot(
         doc(db, "users", firebaseUser.uid),
@@ -201,7 +348,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       )
     );
 
-    // Circles this user belongs to (strictly scoped via memberIds)
     unsubs.push(
       onSnapshot(
         query(
@@ -303,7 +449,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
   }, [firebaseUser, profile?.uid]);
 
-  // Keep activeCircleId synced to a circle the user actually belongs to
   const activeCircle = useMemo(() => {
     if (circles.length === 0) return null;
     if (activeCircleId) {
@@ -388,32 +533,80 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     try {
       const result = await signInWithPopup(auth, new GoogleAuthProvider());
+      setSignInModalOpen(false);
       await checkMembership(result.user);
       return result.user;
     } catch (err: unknown) {
-      const code =
-        typeof err === "object" && err !== null && "code" in err
-          ? String((err as { code?: string }).code)
-          : "";
-      if (
-        code === "auth/popup-blocked" ||
-        code === "auth/popup-closed-by-user" ||
-        code === "auth/cancelled-popup-request" ||
-        code === "auth/unauthorized-domain"
-      ) {
-        setSignInError(
-          code === "auth/unauthorized-domain"
-            ? "Sign-in domain is still propagating or needs to be opened in a standalone browser tab."
-            : "The sign-in popup was blocked or closed. Try again or open the app in a standalone browser tab."
-        );
-      } else {
-        setSignInError(
-          err instanceof Error ? err.message : "Could not complete Google Sign-In."
-        );
-      }
+      setSignInError(friendlyAuthError(err));
       return null;
     }
   }, [checkMembership]);
+
+  const sendEmailSignInLink = useCallback(
+    async (
+      email: string,
+      redirectPath?: string
+    ): Promise<{ ok: boolean; error?: string }> => {
+      const trimmed = email.trim();
+      if (!trimmed || !trimmed.includes("@")) {
+        return { ok: false, error: "Please enter a valid email address." };
+      }
+      try {
+        const origin = window.location.origin.replace("127.0.0.1", "localhost");
+        const safePath =
+          redirectPath && redirectPath.startsWith("/") ? redirectPath : "/";
+        await sendSignInLinkToEmail(auth, trimmed, {
+          url: `${origin}${safePath}`,
+          handleCodeInApp: true,
+        });
+        window.localStorage.setItem(EMAIL_LINK_STORAGE_KEY, trimmed);
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: friendlyAuthError(err) };
+      }
+    },
+    []
+  );
+
+  const linkGoogleAccount = useCallback(async (): Promise<{
+    ok: boolean;
+    error?: string;
+  }> => {
+    if (!auth.currentUser) {
+      return { ok: false, error: "Please sign in first." };
+    }
+    try {
+      await linkWithPopup(auth.currentUser, new GoogleAuthProvider());
+      setProviderVersion((v) => v + 1);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: friendlyAuthError(err) };
+    }
+  }, []);
+
+  const sendEmailLinkForAccountLinking = useCallback(
+    async (email: string): Promise<{ ok: boolean; error?: string }> => {
+      if (!auth.currentUser) {
+        return { ok: false, error: "Please sign in first." };
+      }
+      const trimmed = email.trim();
+      if (!trimmed || !trimmed.includes("@")) {
+        return { ok: false, error: "Please enter a valid email address." };
+      }
+      try {
+        const origin = window.location.origin.replace("127.0.0.1", "localhost");
+        await sendSignInLinkToEmail(auth, trimmed, {
+          url: `${origin}/circle?linkEmail=1`,
+          handleCodeInApp: true,
+        });
+        window.localStorage.setItem(EMAIL_LINK_STORAGE_KEY, trimmed);
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: friendlyAuthError(err) };
+      }
+    },
+    []
+  );
 
   const signOut = useCallback(async () => {
     await firebaseSignOut(auth);
@@ -431,8 +624,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     ): Promise<{ ok: boolean; circleId?: string; circleName?: string; error?: string }> => {
       const user = auth.currentUser;
       if (!user) {
-        return { ok: false, error: "Please sign in with Google first." };
+        return { ok: false, error: "Please sign in first." };
       }
+      const hadProfileBefore = Boolean(profile);
       const token = await user.getIdToken();
       const res = await fetch("/api/circle/join", {
         method: "POST",
@@ -457,13 +651,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (data.circleId) {
         setActiveCircleId(data.circleId);
       }
+      if (!hadProfileBefore && !data.profile.onboardingCompleted) {
+        setOnboardingOpen(true);
+      }
       return {
         ok: true,
         circleId: data.circleId,
         circleName: data.circleName,
       };
     },
-    [setActiveCircleId]
+    [profile, setActiveCircleId]
   );
 
   const getIdToken = useCallback(async () => {
@@ -475,6 +672,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     () => notifications.filter((n) => !n.read).length,
     [notifications]
   );
+
+  const linkedProviders = useMemo(() => {
+    void providerVersion;
+    if (!firebaseUser) return [];
+    return Array.from(new Set(firebaseUser.providerData.map((p) => p.providerId)));
+  }, [firebaseUser, providerVersion]);
+
+  const openSignInModal = useCallback(() => {
+    setSignInError(null);
+    setSignInModalOpen(true);
+  }, []);
+
+  const closeSignInModal = useCallback(() => {
+    setSignInModalOpen(false);
+    setPendingEmailLinkConfirmation(false);
+  }, []);
+
+  const openOnboarding = useCallback(() => setOnboardingOpen(true), []);
+  const closeOnboarding = useCallback(() => setOnboardingOpen(false), []);
 
   const value = useMemo<AppContextValue>(
     () => ({
@@ -500,7 +716,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       signInError,
       isEmbeddedPreview,
       standaloneUrl,
+      signInModalOpen,
+      openSignInModal,
+      closeSignInModal,
+      pendingEmailLinkConfirmation,
+      emailLinkMode,
+      linkedProviders,
+      onboardingOpen,
+      openOnboarding,
+      closeOnboarding,
       signInWithGoogle,
+      sendEmailSignInLink,
+      completeEmailSignInLink,
+      linkGoogleAccount,
+      sendEmailLinkForAccountLinking,
       signOut,
       refreshMembership,
       redeemInviteCode,
@@ -528,7 +757,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       signInError,
       isEmbeddedPreview,
       standaloneUrl,
+      signInModalOpen,
+      openSignInModal,
+      closeSignInModal,
+      pendingEmailLinkConfirmation,
+      emailLinkMode,
+      linkedProviders,
+      onboardingOpen,
+      openOnboarding,
+      closeOnboarding,
       signInWithGoogle,
+      sendEmailSignInLink,
+      completeEmailSignInLink,
+      linkGoogleAccount,
+      sendEmailLinkForAccountLinking,
       signOut,
       refreshMembership,
       redeemInviteCode,

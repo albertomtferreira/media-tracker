@@ -13,46 +13,24 @@ import {
   Tv,
 } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
+import { CircleActivityCard } from "@/components/CircleActivityCard";
 import { MediaCard } from "@/components/MediaCard";
-import { saveMediaEntry } from "@/lib/firestore-actions";
+import { saveMediaEntry, updateUserPreferences } from "@/lib/firestore-actions";
 import {
   computeTvProgressFromEpisodes,
   episodeKey,
   formatEpisodeLabel,
-  formatRelativeTime,
   isRegularSeasonEpisodeKey,
   tmdbImageUrl,
   todayIsoDate,
 } from "@/lib/tracking";
 import type {
   ActivityAction,
-  ActivityEvent,
   MediaEntry,
   TmdbEpisode,
   TmdbMediaSummary,
   TmdbTitleDetail,
 } from "@/lib/types";
-
-function describeActivity(ev: ActivityEvent): string {
-  switch (ev.action) {
-    case "started":
-      return ev.episodeLabel ? `started watching (${ev.episodeLabel})` : "started watching";
-    case "watched":
-      return ev.listName ? `watched from "${ev.listName}"` : "finished watching";
-    case "caught_up":
-      return "caught up on";
-    case "rated":
-      return ev.rating ? `rated ${ev.rating.toFixed(1)}/10` : "rated";
-    case "reviewed":
-      return "wrote a review for";
-    case "added_to_watchlist":
-      return "wants to watch";
-    case "added_to_shared_list":
-      return ev.listName ? `added to "${ev.listName}"` : "added to a shared list";
-    default:
-      return "updated";
-  }
-}
 
 export default function HomePage() {
   const {
@@ -63,12 +41,61 @@ export default function HomePage() {
     myEntries,
     followedPeople,
     recentActivity,
-    signInWithGoogle,
+    openSignInModal,
+    openOnboarding,
+    getIdToken,
   } = useApp();
 
   const [trendingPreview, setTrendingPreview] = useState<TmdbMediaSummary[]>([]);
   const [trendingError, setTrendingError] = useState<string | null>(null);
   const [checkingEntryId, setCheckingEntryId] = useState<string | null>(null);
+
+  const [forYouItems, setForYouItems] = useState<TmdbMediaSummary[]>([]);
+  const [forYouLoading, setForYouLoading] = useState(false);
+  const [forYouOnMyServices, setForYouOnMyServices] = useState(false);
+  const [dismissingBanner, setDismissingBanner] = useState(false);
+
+  const hasUserServices = Boolean(
+    profile?.streamingServiceIds && profile.streamingServiceIds.length > 0
+  );
+
+  // Fetch personalized "Picked for You" recommendations for signed-in users
+  useEffect(() => {
+    if (!firebaseUser || !profile) {
+      setForYouItems([]);
+      return;
+    }
+    let cancelled = false;
+    setForYouLoading(true);
+    getIdToken()
+      .then(async (token) => {
+        if (!token || cancelled) return;
+        const res = await fetch(
+          `/api/tmdb/for-you?page=1&onMyServices=${forYouOnMyServices ? "true" : "false"}`,
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+        if (!res.ok) return;
+        const data = (await res.json()) as { results?: TmdbMediaSummary[] };
+        if (!cancelled) {
+          setForYouItems((data.results || []).slice(0, 6));
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setForYouLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    firebaseUser,
+    profile?.uid,
+    profile?.region,
+    JSON.stringify(profile?.mediaPrefs || {}),
+    JSON.stringify(profile?.streamingServiceIds || []),
+    forYouOnMyServices,
+    getIdToken,
+  ]);
 
   useEffect(() => {
     let cancelled = false;
@@ -269,9 +296,9 @@ export default function HomePage() {
               type="button"
               id="hero-signin-btn"
               className="btn btn-primary"
-              onClick={() => void signInWithGoogle()}
+              onClick={openSignInModal}
             >
-              Sign in with Google
+              Sign in
             </button>
             <Link href="/discover" className="btn btn-secondary">
               <Compass size={16} /> Explore Movies &amp; Series
@@ -316,19 +343,63 @@ export default function HomePage() {
     );
   }
 
+  const showExistingUserSetupBanner =
+    !profile.onboardingCompleted && !profile.onboardingDismissed;
+
+  const handleDismissBanner = async () => {
+    setDismissingBanner(true);
+    try {
+      await updateUserPreferences(profile.uid, { onboardingDismissed: true });
+    } finally {
+      setDismissingBanner(false);
+    }
+  };
+
   return (
     <div>
       <div className="page-header">
         <div>
           <h1>Welcome back, {profile.displayName.split(" ")[0]}</h1>
           <p className="page-subtitle">
-            Your Up Next queue, shows in progress, and what your circle has been watching.
+            Your Up Next queue, personalized picks, and what your circle has been watching.
           </p>
         </div>
         <Link href="/discover" className="btn btn-primary btn-sm">
           <Compass size={16} /> Find Something New
         </Link>
       </div>
+
+      {showExistingUserSetupBanner && (
+        <div className="onboarding-banner" role="region" aria-label="Personalize your preferences">
+          <div>
+            <div style={{ fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <Sparkles size={16} style={{ color: "var(--accent)" }} /> Personalize ReelCircle
+            </div>
+            <p className="muted" style={{ margin: "3px 0 0", fontSize: "0.86rem" }}>
+              Pick your streaming subscriptions, favorite genres, and circle activity privacy in 3
+              quick steps to unlock tailored recommendations.
+            </p>
+          </div>
+          <div className="row-wrap" style={{ gap: 8 }}>
+            <button
+              type="button"
+              id="banner-start-onboarding-btn"
+              className="btn btn-primary btn-sm"
+              onClick={openOnboarding}
+            >
+              Start Setup
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              disabled={dismissingBanner}
+              onClick={() => void handleDismissBanner()}
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="dashboard-split">
         {/* Main Column */}
@@ -499,6 +570,72 @@ export default function HomePage() {
               </div>
             </section>
           )}
+          {/* Picked for You */}
+          <section className="section-block">
+            <div className="section-head" style={{ flexWrap: "wrap", gap: 8 }}>
+              <h2>
+                <Sparkles size={18} /> Picked for You
+              </h2>
+              <div className="row-wrap" style={{ gap: 8 }}>
+                {hasUserServices && (
+                  <button
+                    type="button"
+                    id="home-my-services-toggle"
+                    className={`taste-chip ${forYouOnMyServices ? "active" : ""}`}
+                    style={{ padding: "4px 10px", fontSize: "0.78rem" }}
+                    onClick={() => setForYouOnMyServices((v) => !v)}
+                  >
+                    <Tv size={12} /> On My Services
+                  </button>
+                )}
+                <Link href="/circle#taste" className="section-link">
+                  Tune Taste
+                </Link>
+                <Link href="/discover?mode=for_you" className="section-link">
+                  See all
+                </Link>
+              </div>
+            </div>
+
+            {forYouLoading ? (
+              <div className="poster-grid">
+                {Array.from({ length: 6 }).map((_, i) => (
+                  <div key={i} className="skeleton" style={{ aspectRatio: "2/3" }} />
+                ))}
+              </div>
+            ) : forYouItems.length === 0 ? (
+              <div className="surface-card row-between" style={{ flexWrap: "wrap", gap: 10 }}>
+                <p className="muted" style={{ margin: 0, fontSize: "0.88rem" }}>
+                  {forYouOnMyServices
+                    ? "No matches on your selected streaming services right now — try turning off 'On My Services' or adjusting your taste settings."
+                    : "Set your favorite genres and languages to get tailored movie and series picks."}
+                </p>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={openOnboarding}
+                >
+                  Set Taste Preferences
+                </button>
+              </div>
+            ) : (
+              <div className="poster-grid">
+                {forYouItems.map((item) => (
+                  <MediaCard
+                    key={`${item.mediaType}-${item.tmdbId}`}
+                    tmdbId={item.tmdbId}
+                    mediaType={item.mediaType}
+                    title={item.title}
+                    overview={item.overview}
+                    posterPath={item.posterPath}
+                    backdropPath={item.backdropPath}
+                    releaseYear={item.releaseYear}
+                    tmdbRating={item.tmdbRating}
+                  />
+                ))}
+              </div>
+            )}
+          </section>
         </div>
 
         {/* Right Column: Friend Activity Feed */}
@@ -531,39 +668,13 @@ export default function HomePage() {
             </div>
           ) : (
             <div className="activity-list">
-              {recentActivity.slice(0, 15).map((ev) => {
-                const thumb = tmdbImageUrl(ev.posterPath, "w185");
-                return (
-                  <Link
-                    key={ev.id}
-                    href={`/title/${ev.mediaType}/${ev.tmdbId}`}
-                    className="activity-item"
-                  >
-                    {thumb ? (
-                      <img src={thumb} alt={ev.title} className="activity-thumb" loading="lazy" />
-                    ) : (
-                      <div className="activity-thumb poster-placeholder" />
-                    )}
-                    <div className="activity-body">
-                      <div>
-                        <strong>{ev.actorName}</strong> {describeActivity(ev)}{" "}
-                        <strong style={{ color: "var(--accent)" }}>{ev.title}</strong>
-                      </div>
-                      <div className="activity-time row-wrap" style={{ gap: 8 }}>
-                        <span>{formatRelativeTime(ev.createdAt)}</span>
-                        {typeof ev.rating === "number" && ev.rating > 0 && (
-                          <span
-                            className="row-wrap tabular"
-                            style={{ gap: 3, color: "var(--accent)", fontWeight: 600 }}
-                          >
-                            <Star size={11} fill="currentColor" /> {ev.rating.toFixed(1)}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </Link>
-                );
-              })}
+              {recentActivity.slice(0, 15).map((ev) => (
+                <CircleActivityCard
+                  key={ev.id}
+                  ev={ev}
+                  circleId={activeCircle.id}
+                />
+              ))}
             </div>
           )}
         </aside>

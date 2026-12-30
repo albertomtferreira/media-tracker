@@ -17,7 +17,8 @@ export type NotificationCategory =
   | "shared_list"
   | "friend_review"
   | "invite"
-  | "person_release";
+  | "person_release"
+  | "activity_interaction";
 
 export interface NotificationPrefs {
   pushEnabled: boolean;
@@ -28,6 +29,7 @@ export interface NotificationPrefs {
   friendReviews: boolean;
   invites: boolean;
   followedPeople: boolean;
+  activityInteractions?: boolean;
 }
 
 export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
@@ -39,6 +41,35 @@ export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
   friendReviews: true,
   invites: true,
   followedPeople: true,
+  activityInteractions: true,
+};
+
+export type MediaFormatFocus = "both" | "movies" | "tv";
+
+export interface MediaPreferences {
+  favoriteGenres: string[];
+  dislikedGenres: string[];
+  formatFocus: MediaFormatFocus;
+  languages: string[];
+  minRating: number;
+}
+
+export const DEFAULT_MEDIA_PREFS: MediaPreferences = {
+  favoriteGenres: [],
+  dislikedGenres: [],
+  formatFocus: "both",
+  languages: [],
+  minRating: 0,
+};
+
+export interface ActivityPrivacyPrefs {
+  publishByDefault: boolean;
+  disabledCircleIds: string[];
+}
+
+export const DEFAULT_ACTIVITY_PRIVACY: ActivityPrivacyPrefs = {
+  publishByDefault: true,
+  disabledCircleIds: [],
 };
 
 export interface CircleMemberSummary {
@@ -72,6 +103,10 @@ export interface UserProfile {
   circleIds?: string[];
   streamingServiceIds?: number[];
   notificationPrefs?: NotificationPrefs;
+  mediaPrefs?: MediaPreferences;
+  activityPrivacy?: ActivityPrivacyPrefs;
+  onboardingCompleted?: boolean;
+  onboardingDismissed?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -197,6 +232,15 @@ export type ActivityAction =
   | "added_to_watchlist"
   | "added_to_shared_list";
 
+export interface ActivityComment {
+  id: string;
+  authorId: string;
+  authorName: string;
+  authorPhotoURL?: string;
+  text: string;
+  createdAt: string;
+}
+
 export interface ActivityEvent {
   id: string;
   circleId?: string;
@@ -211,6 +255,9 @@ export interface ActivityEvent {
   rating?: number;
   episodeLabel?: string;
   listName?: string;
+  reactions?: Record<string, string[]>;
+  reactionNames?: Record<string, string>;
+  commentsCount?: number;
   createdAt: string;
 }
 

@@ -20,7 +20,9 @@ import {
   Users,
 } from "lucide-react";
 import { useApp } from "./AppProvider";
+import { OnboardingWizard } from "./OnboardingWizard";
 import { SearchAutocomplete } from "./SearchAutocomplete";
+import { SignInModal } from "./SignInModal";
 import { markAllNotificationsRead, markNotificationRead } from "@/lib/firestore-actions";
 import { formatRelativeTime, tmdbImageUrl } from "@/lib/tracking";
 
@@ -47,7 +49,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     unreadCount,
     theme,
     toggleTheme,
-    signInWithGoogle,
+    openSignInModal,
     signOut,
     signInError,
     isEmbeddedPreview,
@@ -301,9 +303,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 type="button"
                 id="header-signin-btn"
                 className="btn btn-primary btn-sm"
-                onClick={() => void signInWithGoogle()}
+                onClick={openSignInModal}
               >
-                Sign in with Google
+                Sign in
               </button>
             ) : null}
           </div>
@@ -314,7 +316,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="notice-bar" role="alert">
           <span>
             {signInError ||
-              "Viewing inside an embedded preview? Open in a standalone browser tab to sign in with Google."}
+              "Viewing inside an embedded preview? Open in a standalone browser tab to sign in."}
           </span>
           {standaloneUrl && (
             <a
@@ -369,7 +371,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 className="btn btn-ghost btn-sm"
                 onClick={() => void signOut()}
               >
-                Use a different Google account
+                Use a different account
               </button>
             </div>
           </section>
@@ -404,6 +406,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           );
         })}
       </nav>
+
+      <SignInModal />
+      <OnboardingWizard />
     </div>
   );
 }

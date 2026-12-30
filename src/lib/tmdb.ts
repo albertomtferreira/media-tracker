@@ -254,6 +254,61 @@ export async function discoverTmdb(opts: {
   };
 }
 
+export async function discoverPersonalizedTmdb(opts: {
+  mediaType: MediaType;
+  includeGenreIds?: number[];
+  excludeGenreIds?: number[];
+  languages?: string[];
+  minRating?: number;
+  watchRegion?: string;
+  watchProviderIds?: number[];
+  page?: number;
+}): Promise<{ results: TmdbMediaSummary[]; page: number; totalPages: number }> {
+  const page = opts.page || 1;
+  const params: Record<string, string | number | undefined> = {
+    page,
+    include_adult: "false",
+    sort_by: "popularity.desc",
+    "vote_count.gte": opts.minRating && opts.minRating > 0 ? 80 : 25,
+  };
+
+  if (opts.includeGenreIds && opts.includeGenreIds.length > 0) {
+    params.with_genres = opts.includeGenreIds.join("|");
+  }
+  if (opts.excludeGenreIds && opts.excludeGenreIds.length > 0) {
+    params.without_genres = opts.excludeGenreIds.join(",");
+  }
+  if (opts.languages && opts.languages.length > 0) {
+    params.with_original_language = opts.languages.join("|");
+  }
+  if (opts.minRating && opts.minRating > 0) {
+    params["vote_average.gte"] = opts.minRating;
+  }
+  if (
+    opts.watchRegion &&
+    opts.watchProviderIds &&
+    opts.watchProviderIds.length > 0
+  ) {
+    params.watch_region = opts.watchRegion;
+    params.with_watch_providers = opts.watchProviderIds.join("|");
+    params.with_watch_monetization_types = "flatrate|free";
+  }
+
+  const data = await tmdbFetch<{
+    results: RawTmdbResult[];
+    page: number;
+    total_pages: number;
+  }>(`/discover/${opts.mediaType}`, params);
+
+  return {
+    results: (data.results || [])
+      .map((r) => normalizeSummary(r, opts.mediaType))
+      .filter((r): r is TmdbMediaSummary => r !== null),
+    page: data.page || 1,
+    totalPages: Math.min(data.total_pages || 1, 50),
+  };
+}
+
 export async function getTmdbGenres(): Promise<{ movie: TmdbGenre[]; tv: TmdbGenre[] }> {
   const [movieRes, tvRes] = await Promise.all([
     tmdbFetch<{ genres: TmdbGenre[] }>("/genre/movie/list", {}, 60 * 60 * 1000),

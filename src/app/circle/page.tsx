@@ -27,6 +27,11 @@ import {
 } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
 import {
+  ActivityPrivacyCard,
+  ConnectedSignInMethodsCard,
+  TastePreferencesCard,
+} from "@/components/TasteAndPrivacyPanels";
+import {
   createCircle,
   deleteCircle,
   removeOrLeaveCircle,
@@ -62,7 +67,7 @@ export default function CirclePage() {
     setActiveCircleId,
     circleMembers,
     pushSubscriptions,
-    signInWithGoogle,
+    openSignInModal,
     redeemInviteCode,
     getIdToken,
   } = useApp();
@@ -519,15 +524,15 @@ export default function CirclePage() {
         <Users size={30} className="muted" />
         <h1>Private Circles &amp; Settings</h1>
         <p>
-          Sign in with Google to manage your isolated circles, members, streaming region,
+          Sign in to manage your isolated circles, members, movie preferences, streaming region,
           notifications, and invite links.
         </p>
         <button
           type="button"
           className="btn btn-primary"
-          onClick={() => void signInWithGoogle()}
+          onClick={openSignInModal}
         >
-          Sign in with Google
+          Sign in
         </button>
       </div>
     );
@@ -1207,10 +1212,14 @@ export default function CirclePage() {
               )}
             </div>
           </section>
+          <ActivityPrivacyCard />
+          <ConnectedSignInMethodsCard />
         </div>
 
-        {/* Right: User Preferences, Notification Categories & My Streaming Services */}
-        <aside>
+        {/* Right: User Preferences, Taste Profile, Notification Categories & My Streaming Services */}
+        <aside className="stack-md">
+          <TastePreferencesCard />
+
           <section className="surface-card stack-md">
             <h2
               style={{
@@ -1275,6 +1284,7 @@ export default function CirclePage() {
                     ],
                     ["sharedLists", "Shared watchlist additions & watched-together"],
                     ["friendReviews", "Friend ratings & reviews (Watched titles only)"],
+                    ["activityInteractions", "Reactions & short replies on my circle activity"],
                     ...(isAnyCircleAdmin
                       ? ([["invites", "Admin: Friend joined one of your circles"]] as const)
                       : []),
@@ -1283,7 +1293,7 @@ export default function CirclePage() {
                   <label key={key} className="checkbox-row">
                     <input
                       type="checkbox"
-                      checked={notifPrefs[key]}
+                      checked={notifPrefs[key] ?? true}
                       onChange={() => toggleNotifPref(key)}
                     />
                     <span style={{ fontSize: "0.85rem" }}>{label}</span>

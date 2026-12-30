@@ -1,11 +1,22 @@
 import { NextResponse } from "next/server";
 import { AuthError, getAdminDb, verifyRequestAuth } from "@/lib/firebase-admin";
-import type { NotificationPrefs, UserProfile } from "@/lib/types";
+import { PREFERRED_LANGUAGES, TASTE_GENRES } from "@/lib/tracking";
+import type {
+  ActivityPrivacyPrefs,
+  MediaFormatFocus,
+  MediaPreferences,
+  NotificationPrefs,
+  UserProfile,
+} from "@/lib/types";
+
+const VALID_GENRE_KEYS = new Set(TASTE_GENRES.map((g) => g.key));
+const VALID_LANG_CODES = new Set(PREFERRED_LANGUAGES.map((l) => l.code));
+const VALID_MIN_RATINGS = new Set([0, 6.5, 7, 7.5]);
 
 function sanitizeNotificationPrefs(raw: unknown): NotificationPrefs | null {
   if (!raw || typeof raw !== "object") return null;
   const obj = raw as Record<string, unknown>;
-  const keys: (keyof NotificationPrefs)[] = [
+  const requiredKeys: (keyof NotificationPrefs)[] = [
     "pushEnabled",
     "episodes",
     "premieres",
@@ -16,11 +27,81 @@ function sanitizeNotificationPrefs(raw: unknown): NotificationPrefs | null {
     "followedPeople",
   ];
   const result = {} as NotificationPrefs;
-  for (const k of keys) {
+  for (const k of requiredKeys) {
     if (typeof obj[k] !== "boolean") return null;
     result[k] = obj[k] as boolean;
   }
+  result.activityInteractions =
+    typeof obj.activityInteractions === "boolean" ? obj.activityInteractions : true;
   return result;
+}
+
+function sanitizeMediaPrefs(raw: unknown): MediaPreferences | null {
+  if (!raw || typeof raw !== "object") return null;
+  const obj = raw as Record<string, unknown>;
+
+  const favRaw = Array.isArray(obj.favoriteGenres) ? obj.favoriteGenres : [];
+  const dislikedRaw = Array.isArray(obj.dislikedGenres) ? obj.dislikedGenres : [];
+  const langsRaw = Array.isArray(obj.languages) ? obj.languages : [];
+
+  const favoriteGenres = Array.from(
+    new Set(
+      favRaw.filter((g): g is string => typeof g === "string" && VALID_GENRE_KEYS.has(g))
+    )
+  ).slice(0, 15);
+  const favSet = new Set(favoriteGenres);
+
+  // Disliked genres can never overlap with favorite genres
+  const dislikedGenres = Array.from(
+    new Set(
+      dislikedRaw.filter(
+        (g): g is string =>
+          typeof g === "string" && VALID_GENRE_KEYS.has(g) && !favSet.has(g)
+      )
+    )
+  ).slice(0, 15);
+
+  const formatFocus: MediaFormatFocus =
+    obj.formatFocus === "movies" || obj.formatFocus === "tv" || obj.formatFocus === "both"
+      ? obj.formatFocus
+      : "both";
+
+  const languages = Array.from(
+    new Set(
+      langsRaw.filter((l): l is string => typeof l === "string" && VALID_LANG_CODES.has(l))
+    )
+  ).slice(0, 12);
+
+  const rawMin = Number(obj.minRating);
+  const minRating = VALID_MIN_RATINGS.has(rawMin) ? rawMin : 0;
+
+  return {
+    favoriteGenres,
+    dislikedGenres,
+    formatFocus,
+    languages,
+    minRating,
+  };
+}
+
+function sanitizeActivityPrivacy(raw: unknown): ActivityPrivacyPrefs | null {
+  if (!raw || typeof raw !== "object") return null;
+  const obj = raw as Record<string, unknown>;
+  if (typeof obj.publishByDefault !== "boolean") return null;
+  const rawDisabled = Array.isArray(obj.disabledCircleIds) ? obj.disabledCircleIds : [];
+  const disabledCircleIds = Array.from(
+    new Set(
+      rawDisabled.filter(
+        (id): id is string =>
+          typeof id === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(id)
+      )
+    )
+  ).slice(0, 50);
+
+  return {
+    publishByDefault: obj.publishByDefault,
+    disabledCircleIds,
+  };
 }
 
 export async function PATCH(request: Request) {
@@ -31,6 +112,10 @@ export async function PATCH(request: Request) {
       region?: string;
       streamingServiceIds?: number[];
       notificationPrefs?: NotificationPrefs;
+      mediaPrefs?: MediaPreferences;
+      activityPrivacy?: ActivityPrivacyPrefs;
+      onboardingCompleted?: boolean;
+      onboardingDismissed?: boolean;
     };
 
     const db = getAdminDb();
@@ -82,6 +167,36 @@ export async function PATCH(request: Request) {
         );
       }
       userUpdates.notificationPrefs = sanitized;
+    }
+
+    if (body.mediaPrefs !== undefined) {
+      const sanitized = sanitizeMediaPrefs(body.mediaPrefs);
+      if (!sanitized) {
+        return NextResponse.json(
+          { error: "Invalid media taste preferences." },
+          { status: 400 }
+        );
+      }
+      userUpdates.mediaPrefs = sanitized;
+    }
+
+    if (body.activityPrivacy !== undefined) {
+      const sanitized = sanitizeActivityPrivacy(body.activityPrivacy);
+      if (!sanitized) {
+        return NextResponse.json(
+          { error: "Invalid activity privacy settings." },
+          { status: 400 }
+        );
+      }
+      userUpdates.activityPrivacy = sanitized;
+    }
+
+    if (typeof body.onboardingCompleted === "boolean") {
+      userUpdates.onboardingCompleted = body.onboardingCompleted;
+    }
+
+    if (typeof body.onboardingDismissed === "boolean") {
+      userUpdates.onboardingDismissed = body.onboardingDismissed;
     }
 
     const ops: Array<(b: FirebaseFirestore.WriteBatch) => void> = [

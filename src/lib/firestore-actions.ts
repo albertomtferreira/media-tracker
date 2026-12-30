@@ -303,6 +303,10 @@ export async function updateUserPreferences(
     region?: string;
     streamingServiceIds?: number[];
     notificationPrefs?: NotificationPrefs;
+    mediaPrefs?: import("./types").MediaPreferences;
+    activityPrivacy?: import("./types").ActivityPrivacyPrefs;
+    onboardingCompleted?: boolean;
+    onboardingDismissed?: boolean;
   }
 ) {
   const token = await auth.currentUser?.getIdToken();
@@ -661,4 +665,117 @@ export async function removeOrLeaveCircle(
     return { ok: false, error: data.error || "Failed to remove member from circle." };
   }
   return { ok: true };
+}
+
+export async function toggleActivityReaction(
+  circleId: string,
+  activityId: string,
+  emoji: string
+): Promise<{ ok: boolean; error?: string }> {
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) return { ok: false, error: "Please sign in first." };
+  const res = await fetch(
+    `/api/circles/${encodeURIComponent(circleId)}/activity/${encodeURIComponent(activityId)}/react`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ emoji }),
+    }
+  );
+  if (!res.ok) {
+    const data = (await res.json().catch(() => ({}))) as { error?: string };
+    return { ok: false, error: data.error || "Failed to update reaction." };
+  }
+  return { ok: true };
+}
+
+export async function addActivityComment(
+  circleId: string,
+  activityId: string,
+  text: string
+): Promise<{ ok: boolean; error?: string }> {
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) return { ok: false, error: "Please sign in first." };
+  const res = await fetch(
+    `/api/circles/${encodeURIComponent(circleId)}/activity/${encodeURIComponent(activityId)}/comments`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ text }),
+    }
+  );
+  if (!res.ok) {
+    const data = (await res.json().catch(() => ({}))) as { error?: string };
+    return { ok: false, error: data.error || "Failed to post reply." };
+  }
+  return { ok: true };
+}
+
+export async function deleteActivityComment(
+  circleId: string,
+  activityId: string,
+  commentId: string
+): Promise<{ ok: boolean; error?: string }> {
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) return { ok: false, error: "Please sign in first." };
+  const res = await fetch(
+    `/api/circles/${encodeURIComponent(circleId)}/activity/${encodeURIComponent(activityId)}/comments?commentId=${encodeURIComponent(commentId)}`,
+    {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    }
+  );
+  if (!res.ok) {
+    const data = (await res.json().catch(() => ({}))) as { error?: string };
+    return { ok: false, error: data.error || "Failed to delete reply." };
+  }
+  return { ok: true };
+}
+
+export async function deleteActivityItem(
+  circleId: string,
+  activityId: string
+): Promise<{ ok: boolean; error?: string }> {
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) return { ok: false, error: "Please sign in first." };
+  const res = await fetch(
+    `/api/circle/activity?circleId=${encodeURIComponent(circleId)}&activityId=${encodeURIComponent(activityId)}`,
+    {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    }
+  );
+  if (!res.ok) {
+    const data = (await res.json().catch(() => ({}))) as { error?: string };
+    return { ok: false, error: data.error || "Failed to delete activity item." };
+  }
+  return { ok: true };
+}
+
+export async function clearMyCircleActivity(
+  circleId: string
+): Promise<{ ok: boolean; deletedCount?: number; error?: string }> {
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) return { ok: false, error: "Please sign in first." };
+  const res = await fetch(
+    `/api/circle/activity?circleId=${encodeURIComponent(circleId)}&clearMine=true`,
+    {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    }
+  );
+  const data = (await res.json().catch(() => ({}))) as {
+    deletedCount?: number;
+    error?: string;
+  };
+  if (!res.ok) {
+    return { ok: false, error: data.error || "Failed to clear activity." };
+  }
+  return { ok: true, deletedCount: data.deletedCount || 0 };
 }

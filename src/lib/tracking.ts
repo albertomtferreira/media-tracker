@@ -66,6 +66,55 @@ export const STREAMING_REGIONS = [
   { code: "JP", name: "Japan" },
 ];
 
+export interface TasteGenreOption {
+  key: string;
+  label: string;
+  movieIds: number[];
+  tvIds: number[];
+}
+
+export const TASTE_GENRES: TasteGenreOption[] = [
+  { key: "action", label: "Action & Adventure", movieIds: [28, 12], tvIds: [10759] },
+  { key: "scifi", label: "Sci-Fi", movieIds: [878], tvIds: [10765] },
+  { key: "fantasy", label: "Fantasy", movieIds: [14], tvIds: [10765] },
+  { key: "drama", label: "Drama", movieIds: [18], tvIds: [18] },
+  { key: "comedy", label: "Comedy", movieIds: [35], tvIds: [35] },
+  { key: "thriller", label: "Thriller", movieIds: [53], tvIds: [9648, 80] },
+  { key: "crime", label: "Crime", movieIds: [80], tvIds: [80] },
+  { key: "mystery", label: "Mystery", movieIds: [9648], tvIds: [9648] },
+  { key: "horror", label: "Horror", movieIds: [27], tvIds: [9648] },
+  { key: "romance", label: "Romance", movieIds: [10749], tvIds: [10749] },
+  { key: "animation", label: "Animation", movieIds: [16], tvIds: [16] },
+  { key: "documentary", label: "Documentary", movieIds: [99], tvIds: [99] },
+  { key: "family", label: "Family", movieIds: [10751], tvIds: [10751] },
+  { key: "history", label: "History & War", movieIds: [36, 10752], tvIds: [10768] },
+  { key: "music", label: "Music", movieIds: [10402], tvIds: [10402] },
+];
+
+export const PREFERRED_LANGUAGES = [
+  { code: "en", name: "English" },
+  { code: "pt", name: "Portuguese" },
+  { code: "es", name: "Spanish" },
+  { code: "fr", name: "French" },
+  { code: "ko", name: "Korean" },
+  { code: "ja", name: "Japanese" },
+  { code: "de", name: "German" },
+  { code: "it", name: "Italian" },
+  { code: "hi", name: "Hindi" },
+  { code: "sv", name: "Swedish" },
+  { code: "da", name: "Danish" },
+  { code: "zh", name: "Chinese" },
+];
+
+export const MIN_RATING_OPTIONS = [
+  { value: 0, label: "Any rating" },
+  { value: 6.5, label: "6.5+ TMDB" },
+  { value: 7, label: "7.0+ TMDB" },
+  { value: 7.5, label: "7.5+ TMDB" },
+];
+
+export const ACTIVITY_REACTIONS = ["🔥", "❤️", "😂", "🤯", "👏", "🍿"] as const;
+
 export function entryDocId(uid: string, mediaType: MediaType, tmdbId: number): string {
   return `${uid}_${mediaType}_${tmdbId}`;
 }
