@@ -122,6 +122,7 @@ export async function saveMediaEntry(params: {
   status: WatchStatus;
   rating?: number | null;
   publicNote?: string;
+  isSpoiler?: boolean;
   hasPrivateNote?: boolean;
   watchedAt?: string;
   watchedEpisodes?: string[];
@@ -181,6 +182,10 @@ export async function saveMediaEntry(params: {
       params.publicNote !== undefined
         ? params.publicNote.slice(0, 2000)
         : params.existing?.publicNote || "",
+    isSpoiler:
+      params.isSpoiler !== undefined
+        ? params.isSpoiler
+        : Boolean(params.existing?.isSpoiler),
     hasPrivateNote:
       params.hasPrivateNote !== undefined
         ? params.hasPrivateNote
@@ -380,7 +385,7 @@ export async function deleteSharedList(listId: string) {
 export async function addItemToSharedList(params: {
   listId: string;
   listName: string;
-  circleId?: string;
+  circleId: string;
   profile: UserProfile;
   tmdbId: number;
   mediaType: MediaType;
@@ -435,7 +440,7 @@ export async function addItemToSharedList(params: {
       title: params.title,
       posterPath: params.posterPath,
       listName: params.listName,
-      ...(params.circleId ? { circleId: params.circleId } : {}),
+      circleId: params.circleId,
     });
     void emitCircleNotification({
       type: "shared_list_added_item",

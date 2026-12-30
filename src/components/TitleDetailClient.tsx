@@ -10,6 +10,8 @@ import {
   Check,
   Clock,
   ExternalLink,
+  Eye,
+  EyeOff,
   Film,
   Globe,
   ListPlus,
@@ -66,7 +68,7 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
     activeCircle,
     myEntries,
     sharedLists,
-    signInWithGoogle,
+    openSignInModal,
     getIdToken,
   } = useApp();
 
@@ -84,6 +86,8 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
   const [watchedAtInput, setWatchedAtInput] = useState<string>("");
   const [noteInput, setNoteInput] = useState<string>("");
   const [isPrivateNote, setIsPrivateNote] = useState<boolean>(false);
+  const [isSpoilerNote, setIsSpoilerNote] = useState<boolean>(false);
+  const [revealedSpoilers, setRevealedSpoilers] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState<boolean>(false);
   const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
   const [selectedListId, setSelectedListId] = useState<string>("");
@@ -185,14 +189,16 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
 
     if (myEntry?.hasPrivateNote) {
       setIsPrivateNote(true);
+      setIsSpoilerNote(false);
       loadPrivateNote(profile.uid, mediaType, tmdbId)
         .then((note) => setNoteInput(note?.text || ""))
         .catch(() => setNoteInput(""));
     } else {
       setIsPrivateNote(false);
+      setIsSpoilerNote(Boolean(myEntry?.isSpoiler));
       setNoteInput(myEntry?.publicNote || "");
     }
-  }, [myEntry?.id, myEntry?.rating, myEntry?.watchedAt, myEntry?.publicNote, myEntry?.hasPrivateNote, profile, mediaType, tmdbId]);
+  }, [myEntry?.id, myEntry?.rating, myEntry?.watchedAt, myEntry?.publicNote, myEntry?.isSpoiler, myEntry?.hasPrivateNote, profile, mediaType, tmdbId]);
 
   // Fetch active circle members' entries on this title via isolated server API
   useEffect(() => {
@@ -225,7 +231,7 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
 
   const ensureSignedInProfile = async (): Promise<boolean> => {
     if (!firebaseUser) {
-      await signInWithGoogle();
+      openSignInModal();
       return false;
     }
     return Boolean(profile);
@@ -373,6 +379,7 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
         status: targetStatus,
         rating: parsedRating,
         publicNote: isPrivateNote ? "" : trimmedNote,
+        isSpoiler: !isPrivateNote && trimmedNote.length > 0 && isSpoilerNote,
         hasPrivateNote: isPrivateNote && trimmedNote.length > 0,
         watchedAt: watchedAtInput,
         activityAction,
@@ -479,7 +486,7 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
   const handleAddToSharedList = async () => {
     if (!detail || !profile || !selectedListId) return;
     const list = sharedLists.find((l) => l.id === selectedListId);
-    if (!list) return;
+    if (!list || !list.circleId) return;
     setListFeedback(null);
     await addItemToSharedList({
       listId: list.id,
@@ -1088,28 +1095,50 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
               </div>
 
               <div className="stack-sm" style={{ gap: 6 }}>
-                <div className="row-between">
+                <div className="row-between" style={{ flexWrap: "wrap", gap: 8 }}>
                   <label htmlFor="note-textarea" style={{ fontSize: "0.84rem", fontWeight: 600 }}>
                     Notes / Short Review
                   </label>
-                  <label
-                    style={{
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: 6,
-                      fontSize: "0.8rem",
-                      cursor: "pointer",
-                      color: isPrivateNote ? "var(--accent)" : "var(--ink-secondary)",
-                    }}
-                  >
-                    <input
-                      id="private-note-toggle"
-                      type="checkbox"
-                      checked={isPrivateNote}
-                      onChange={(e) => setIsPrivateNote(e.target.checked)}
-                    />
-                    <Lock size={13} /> Private note
-                  </label>
+                  <div className="row-wrap" style={{ gap: 12 }}>
+                    {!isPrivateNote && (
+                      <label
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 5,
+                          fontSize: "0.8rem",
+                          cursor: "pointer",
+                          color: isSpoilerNote ? "var(--crimson)" : "var(--ink-secondary)",
+                        }}
+                      >
+                        <input
+                          id="spoiler-note-toggle"
+                          type="checkbox"
+                          checked={isSpoilerNote}
+                          onChange={(e) => setIsSpoilerNote(e.target.checked)}
+                        />
+                        <EyeOff size={13} /> Contains spoilers
+                      </label>
+                    )}
+                    <label
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 5,
+                        fontSize: "0.8rem",
+                        cursor: "pointer",
+                        color: isPrivateNote ? "var(--accent)" : "var(--ink-secondary)",
+                      }}
+                    >
+                      <input
+                        id="private-note-toggle"
+                        type="checkbox"
+                        checked={isPrivateNote}
+                        onChange={(e) => setIsPrivateNote(e.target.checked)}
+                      />
+                      <Lock size={13} /> Private note
+                    </label>
+                  </div>
                 </div>
                 <textarea
                   id="note-textarea"
@@ -1126,6 +1155,8 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
                 <span className="muted" style={{ fontSize: "0.75rem" }}>
                   {isPrivateNote
                     ? "Stored privately — hidden from circle members."
+                    : isSpoilerNote
+                    ? "Blurred for circle members who haven't marked this title Watched yet."
                     : "Visible to your private circle on this title page."}
                 </span>
               </div>
@@ -1169,6 +1200,13 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
               <div className="stack-sm">
                 {circleEntries.map((entry) => {
                   const meta = WATCH_STATUS_META[entry.status];
+                  const viewerHasWatched =
+                    myEntry?.status === "watched" || myEntry?.status === "caught_up";
+                  const shouldBlurSpoiler =
+                    Boolean(entry.isSpoiler) &&
+                    !viewerHasWatched &&
+                    !revealedSpoilers[entry.id];
+
                   return (
                     <div key={entry.id} className="friend-card">
                       <div className="friend-card-head">
@@ -1211,10 +1249,35 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
                         {entry.watchedAt && (
                           <span className="muted">Watched {entry.watchedAt}</span>
                         )}
+                        {entry.isSpoiler && !shouldBlurSpoiler && (
+                          <span className="status-badge tone-crimson" style={{ fontSize: "0.7rem" }}>
+                            Spoiler
+                          </span>
+                        )}
                       </div>
 
                       {entry.publicNote && (
-                        <p className="friend-note">{entry.publicNote}</p>
+                        shouldBlurSpoiler ? (
+                          <div className="spoiler-box">
+                            <p className="friend-note spoiler-blurred" aria-hidden="true">
+                              {entry.publicNote}
+                            </p>
+                            <button
+                              type="button"
+                              className="spoiler-reveal-btn"
+                              onClick={() =>
+                                setRevealedSpoilers((prev) => ({
+                                  ...prev,
+                                  [entry.id]: true,
+                                }))
+                              }
+                            >
+                              <Eye size={13} /> Contains spoilers — Click to reveal
+                            </button>
+                          </div>
+                        ) : (
+                          <p className="friend-note">{entry.publicNote}</p>
+                        )
                       )}
                     </div>
                   );

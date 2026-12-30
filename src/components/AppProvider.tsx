@@ -57,6 +57,7 @@ interface AppContextValue {
   pushSubscriptions: PushSubscriptionDoc[];
   theme: "dark" | "light";
   toggleTheme: () => void;
+  isOnline: boolean;
   signInError: string | null;
   isEmbeddedPreview: boolean;
   standaloneUrl: string;
@@ -91,6 +92,51 @@ interface AppContextValue {
 
 const ACTIVE_CIRCLE_STORAGE_KEY = "mt-active-circle";
 const EMAIL_LINK_STORAGE_KEY = "mt-email-signin";
+const OFFLINE_CACHE_PREFIX = "mt-offline-cache:";
+
+interface OfflineSnapshot {
+  savedAt: string;
+  profile: UserProfile | null;
+  circles: Circle[];
+  myEntries: MediaEntry[];
+  followedPeople: FollowedPerson[];
+  sharedLists: SharedList[];
+}
+
+function readOfflineSnapshot(uid: string): OfflineSnapshot | null {
+  try {
+    const raw = window.localStorage.getItem(`${OFFLINE_CACHE_PREFIX}${uid}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<OfflineSnapshot>;
+    if (!parsed || typeof parsed !== "object") return null;
+    return {
+      savedAt: typeof parsed.savedAt === "string" ? parsed.savedAt : "",
+      profile: parsed.profile ?? null,
+      circles: Array.isArray(parsed.circles) ? parsed.circles : [],
+      myEntries: Array.isArray(parsed.myEntries) ? parsed.myEntries : [],
+      followedPeople: Array.isArray(parsed.followedPeople) ? parsed.followedPeople : [],
+      sharedLists: Array.isArray(parsed.sharedLists) ? parsed.sharedLists : [],
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeOfflineSnapshot(uid: string, snap: OfflineSnapshot): void {
+  try {
+    window.localStorage.setItem(`${OFFLINE_CACHE_PREFIX}${uid}`, JSON.stringify(snap));
+  } catch {
+    // ignore storage quota or privacy-mode errors
+  }
+}
+
+function clearOfflineSnapshot(uid: string): void {
+  try {
+    window.localStorage.removeItem(`${OFFLINE_CACHE_PREFIX}${uid}`);
+  } catch {
+    // ignore storage errors
+  }
+}
 
 const AppContext = createContext<AppContextValue | null>(null);
 
@@ -136,6 +182,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [pushSubscriptions, setPushSubscriptions] = useState<PushSubscriptionDoc[]>([]);
   const [theme, setTheme] = useState<"dark" | "light">("dark");
+  const [isOnline, setIsOnline] = useState<boolean>(true);
   const [signInError, setSignInError] = useState<string | null>(null);
   const [isEmbeddedPreview, setIsEmbeddedPreview] = useState(false);
   const [standaloneUrl, setStandaloneUrl] = useState("");
@@ -159,6 +206,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setActiveCircleIdState(savedCircleId);
     }
 
+    setIsOnline(typeof navigator !== "undefined" ? navigator.onLine : true);
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {
+        // ignore SW registration failure in unsupported environments
+      });
+    }
+
     try {
       const current = new URL(window.location.href);
       if (current.hostname === "127.0.0.1") {
@@ -169,6 +228,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } catch {
       setIsEmbeddedPreview(true);
     }
+
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+    };
   }, []);
 
   const setActiveCircleId = useCallback((circleId: string) => {
@@ -217,7 +281,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
     } catch (err) {
       console.error("Membership verification error:", err);
-      setProfile(null);
+      const cached = readOfflineSnapshot(user.uid);
+      if (cached?.profile) {
+        setProfile(cached.profile);
+        setNeedsInvite(false);
+      } else {
+        setProfile(null);
+      }
     }
   }, []);
 
@@ -322,11 +392,32 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setAuthLoading(false);
         return;
       }
+      const cached = readOfflineSnapshot(user.uid);
+      if (cached) {
+        if (cached.profile) setProfile(cached.profile);
+        if (cached.circles.length > 0) setCircles(cached.circles);
+        if (cached.myEntries.length > 0) setMyEntries(cached.myEntries);
+        if (cached.followedPeople.length > 0) setFollowedPeople(cached.followedPeople);
+        if (cached.sharedLists.length > 0) setSharedLists(cached.sharedLists);
+      }
       await checkMembership(user);
       setAuthLoading(false);
     });
     return () => unsubscribe();
   }, [checkMembership]);
+
+  // Persist user's library snapshot locally for instant offline browsing
+  useEffect(() => {
+    if (!firebaseUser || !profile) return;
+    writeOfflineSnapshot(firebaseUser.uid, {
+      savedAt: new Date().toISOString(),
+      profile,
+      circles,
+      myEntries,
+      followedPeople,
+      sharedLists,
+    });
+  }, [firebaseUser, profile, circles, myEntries, followedPeople, sharedLists]);
 
   // Scoped Firestore realtime listeners: ONLY attach after Firebase Auth AND profile resolve
   useEffect(() => {
@@ -609,6 +700,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const signOut = useCallback(async () => {
+    const uid = auth.currentUser?.uid;
+    if (uid) clearOfflineSnapshot(uid);
     await firebaseSignOut(auth);
   }, []);
 
@@ -713,6 +806,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       pushSubscriptions,
       theme,
       toggleTheme,
+      isOnline,
       signInError,
       isEmbeddedPreview,
       standaloneUrl,
@@ -754,6 +848,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       pushSubscriptions,
       theme,
       toggleTheme,
+      isOnline,
       signInError,
       isEmbeddedPreview,
       standaloneUrl,

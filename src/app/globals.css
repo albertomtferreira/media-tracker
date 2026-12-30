@@ -112,19 +112,19 @@ textarea {
   max-width: 1280px;
   height: 100%;
   margin: 0 auto;
-  padding: 0 20px;
+  padding: 0 18px;
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: 12px;
 }
 
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   font-family: var(--font-jakarta), sans-serif;
   font-weight: 700;
-  font-size: 1.05rem;
+  font-size: 1.02rem;
   letter-spacing: -0.03em;
   flex-shrink: 0;
 }
@@ -142,18 +142,19 @@ textarea {
 .desktop-nav {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
 }
 
 .nav-link {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 8px 12px;
+  gap: 5px;
+  padding: 7px 9px;
   border-radius: var(--radius-sm);
   color: var(--ink-secondary);
-  font-size: 0.9rem;
+  font-size: 0.85rem;
   font-weight: 500;
+  white-space: nowrap;
   transition: background 0.16s ease, color 0.16s ease;
 }
 
@@ -170,7 +171,8 @@ textarea {
 .topbar-search {
   position: relative;
   flex: 1;
-  max-width: 340px;
+  min-width: 150px;
+  max-width: 260px;
   margin-left: auto;
 }
 
@@ -2306,5 +2308,302 @@ textarea {
   opacity: 0.45;
   cursor: not-allowed;
 }
+
+/* Offline PWA Indicator Banner */
+.offline-banner {
+  background: rgba(245, 166, 35, 0.14);
+  border-bottom: 1px solid rgba(245, 166, 35, 0.35);
+  color: var(--ink);
+  padding: 8px 18px;
+  font-size: 0.84rem;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+/* Spoiler-Blurred Circle Reviews */
+.spoiler-box {
+  position: relative;
+  margin-top: 6px;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.spoiler-blurred {
+  filter: blur(6px);
+  user-select: none;
+  pointer-events: none;
+  opacity: 0.72;
+}
+
+.spoiler-reveal-btn {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--bg-surface) 78%, transparent);
+  color: var(--ink);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.spoiler-reveal-btn:hover {
+  background: color-mix(in srgb, var(--bg-surface) 92%, transparent);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* Watch Tonight & Movie Night Polls */
+.poll-selected-card {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 26%, transparent);
+}
+
+.poll-option-btn {
+  position: relative;
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--ink);
+  cursor: pointer;
+  overflow: hidden;
+  transition: border-color 0.16s ease, transform 0.12s ease;
+}
+
+.poll-option-btn:hover:not(:disabled) {
+  border-color: var(--border-strong);
+}
+
+.poll-option-btn:disabled {
+  cursor: default;
+}
+
+.poll-option-btn.voted {
+  border-color: var(--accent);
+}
+
+.poll-option-btn.winner {
+  border-color: var(--emerald);
+}
+
+.poll-option-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--accent-soft);
+  pointer-events: none;
+  transition: width 0.25s ease;
+}
+
+.poll-option-btn.winner .poll-option-fill {
+  background: rgba(16, 185, 129, 0.18);
+}
+
+.poll-option-content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* Watch Stats & Taste Compatibility */
+.stats-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 14px;
+}
+
+.stats-kpi-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.stats-kpi-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.stats-kpi-value {
+  font-family: var(--font-jakarta), sans-serif;
+  font-size: 1.65rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+.stats-bar-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.stats-histogram {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 150px;
+  padding-top: 12px;
+}
+
+.stats-hist-col {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.stats-hist-count {
+  font-size: 0.7rem;
+  min-height: 14px;
+}
+
+.stats-hist-bar-wrap {
+  width: 100%;
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.stats-hist-bar {
+  width: 100%;
+  max-width: 28px;
+  min-height: 4px;
+  border-radius: 6px 6px 2px 2px;
+  background: linear-gradient(180deg, var(--accent), color-mix(in srgb, var(--accent) 55%, var(--bg-elevated)));
+  transition: height 0.25s ease;
+}
+
+.stats-hist-label {
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
+/* Upcoming Release Calendar Month Grid */
+.calendar-month-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.calendar-weekday {
+  text-align: center;
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink-muted);
+  padding: 6px 0;
+}
+
+.calendar-cell {
+  min-height: 92px;
+  padding: 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.calendar-cell.empty {
+  background: transparent;
+  border-color: transparent;
+  min-height: 40px;
+}
+
+.calendar-cell.today {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent-soft) 55%, var(--bg-elevated));
+}
+
+.calendar-day-num {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--ink-secondary);
+}
+
+.calendar-cell.today .calendar-day-num {
+  color: var(--accent);
+}
+
+.calendar-cell-events {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.calendar-pill {
+  display: block;
+  padding: 2px 5px;
+  border-radius: 5px;
+  font-size: 0.68rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border: 1px solid transparent;
+}
+
+.calendar-pill.kind-episode {
+  background: rgba(56, 189, 248, 0.16);
+  color: #38bdf8;
+  border-color: rgba(56, 189, 248, 0.3);
+}
+
+.calendar-pill.kind-movie_release {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: rgba(245, 166, 35, 0.35);
+}
+
+.calendar-pill.kind-followed_person {
+  background: rgba(16, 185, 129, 0.16);
+  color: var(--emerald);
+  border-color: rgba(16, 185, 129, 0.3);
+}
+
+@media (max-width: 760px) {
+  .calendar-month-grid {
+    gap: 3px;
+  }
+
+  .calendar-cell {
+    min-height: 68px;
+    padding: 4px;
+  }
+
+  .calendar-pill {
+    font-size: 0.62rem;
+    padding: 1px 3px;
+  }
+}
+
 
 

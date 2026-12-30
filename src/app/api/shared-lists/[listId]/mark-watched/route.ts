@@ -119,10 +119,11 @@ export async function POST(
       }
     }
 
+    const appliedTargets = validTargets.filter((uid) => usersById.has(uid));
+
     const batch = db.batch();
-    for (const targetUid of validTargets) {
-      const profile = usersById.get(targetUid);
-      if (!profile) continue;
+    for (const targetUid of appliedTargets) {
+      const profile = usersById.get(targetUid)!;
 
       const docId = entryDocId(targetUid, mediaType, tmdbId);
       const entryRef = db.collection("entries").doc(docId);
@@ -199,7 +200,7 @@ export async function POST(
     const callerName = callerProfile?.displayName || "A circle member";
 
     await Promise.all(
-      validTargets
+      appliedTargets
         .filter((uid) => uid !== decoded.uid)
         .map((uid) =>
           dispatchNotification({
@@ -217,7 +218,7 @@ export async function POST(
         )
     );
 
-    return NextResponse.json({ updatedCount: validTargets.length, targetMemberIds: validTargets });
+    return NextResponse.json({ updatedCount: appliedTargets.length, targetMemberIds: appliedTargets });
   } catch (err) {
     if (err instanceof AuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });

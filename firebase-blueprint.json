@@ -311,6 +311,10 @@
           "description": "Review or note shared within the user's circles",
           "maxLength": 2000
         },
+        "isSpoiler": {
+          "type": "boolean",
+          "description": "Whether the public review contains spoilers and should be blurred for circle members who haven't finished the title"
+        },
         "hasPrivateNote": {
           "type": "boolean",
           "description": "Indicates whether owner has a private note stored separately"
@@ -586,6 +590,22 @@
       },
       "required": ["authorId", "authorName", "text", "createdAt"]
     },
+    "CirclePoll": {
+      "title": "Circle Movie Night Poll",
+      "description": "Server-written Movie Night voting poll strictly isolated to a single circle (votes stored inside options[].voterIds)",
+      "type": "object",
+      "properties": {
+        "circleId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 100 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdByName": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "pattern": "^(open|closed)$" },
+        "options": { "type": "array" },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["circleId", "title", "createdBy", "createdByName", "status", "options", "createdAt", "updatedAt"]
+    },
     "AppNotification": {
       "title": "App Notification",
       "description": "Server-generated notification delivered in-app and via Web Push",
@@ -669,6 +689,10 @@
     "/circles/{circleId}/activity/{activityId}/comments/{commentId}": {
       "schema": "ActivityComment",
       "description": "Short replies on a circle activity item readable only by members of the parent circle (server-written)"
+    },
+    "/circles/{circleId}/polls/{pollId}": {
+      "schema": "CirclePoll",
+      "description": "Movie Night voting polls readable only by members of the parent circle (server-written)"
     },
     "/invites/{inviteId}": {
       "schema": "Invite",

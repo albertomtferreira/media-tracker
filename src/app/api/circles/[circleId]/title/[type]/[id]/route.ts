@@ -69,6 +69,7 @@ export async function GET(
         status: data.status,
         rating: data.rating ?? null,
         publicNote: data.publicNote || "",
+        isSpoiler: Boolean(data.isSpoiler),
         watchedAt: data.watchedAt || "",
         watchedEpisodes: data.watchedEpisodes || [],
         airedEpisodesCount: data.airedEpisodesCount || 0,

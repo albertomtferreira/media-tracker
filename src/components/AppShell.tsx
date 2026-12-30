@@ -4,10 +4,13 @@ import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  BarChart3,
   Bell,
   Bookmark,
+  Calendar,
   CheckCheck,
   Compass,
+  Dice5,
   ExternalLink,
   Film,
   Home,
@@ -18,6 +21,7 @@ import {
   Search,
   Sun,
   Users,
+  WifiOff,
 } from "lucide-react";
 import { useApp } from "./AppProvider";
 import { OnboardingWizard } from "./OnboardingWizard";
@@ -26,7 +30,18 @@ import { SignInModal } from "./SignInModal";
 import { markAllNotificationsRead, markNotificationRead } from "@/lib/firestore-actions";
 import { formatRelativeTime, tmdbImageUrl } from "@/lib/tracking";
 
-const NAV_ITEMS = [
+const DESKTOP_NAV_ITEMS = [
+  { href: "/", label: "Home", icon: Home },
+  { href: "/discover", label: "Discover", icon: Compass },
+  { href: "/library", label: "Library", icon: Bookmark },
+  { href: "/tonight", label: "Tonight", icon: Dice5 },
+  { href: "/calendar", label: "Calendar", icon: Calendar },
+  { href: "/stats", label: "Stats", icon: BarChart3 },
+  { href: "/lists", label: "Shared", icon: ListChecks },
+  { href: "/circle", label: "Circle", icon: Users },
+];
+
+const MOBILE_NAV_ITEMS = [
   { href: "/", label: "Home", icon: Home },
   { href: "/discover", label: "Discover", icon: Compass },
   { href: "/library", label: "Library", icon: Bookmark },
@@ -49,6 +64,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     unreadCount,
     theme,
     toggleTheme,
+    isOnline,
     openSignInModal,
     signOut,
     signInError,
@@ -111,7 +127,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </Link>
 
           <nav className="desktop-nav" aria-label="Main navigation">
-            {NAV_ITEMS.map((item) => {
+            {DESKTOP_NAV_ITEMS.map((item) => {
               const active =
                 item.href === "/"
                   ? pathname === "/"
@@ -123,7 +139,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   href={item.href}
                   className={`nav-link ${active ? "active" : ""}`}
                 >
-                  <Icon size={16} />
+                  <Icon size={15} />
                   <span>{item.label}</span>
                 </Link>
               );
@@ -312,6 +328,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
+      {!isOnline && (
+        <div className="offline-banner" role="status" aria-live="polite">
+          <WifiOff size={15} />
+          <span>
+            You&apos;re offline — browsing your cached library and upcoming releases.
+          </span>
+        </div>
+      )}
+
       {(signInError || (isEmbeddedPreview && !firebaseUser && !authLoading)) && (
         <div className="notice-bar" role="alert">
           <span>
@@ -390,7 +415,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </footer>
 
       <nav className="mobile-nav" aria-label="Mobile navigation">
-        {NAV_ITEMS.map((item) => {
+        {MOBILE_NAV_ITEMS.map((item) => {
           const active =
             item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
           const Icon = item.icon;

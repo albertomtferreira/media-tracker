@@ -170,7 +170,7 @@ export default function SharedListDetailPage() {
   };
 
   const handleQuickAdd = async (result: TmdbMediaSummary) => {
-    if (!profile || !list) return;
+    if (!profile || !list || !list.circleId) return;
     await addItemToSharedList({
       listId: list.id,
       listName: list.name,

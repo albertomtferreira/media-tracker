@@ -150,6 +150,7 @@ export interface MediaEntry {
   status: WatchStatus;
   rating?: number | null;
   publicNote?: string;
+  isSpoiler?: boolean;
   hasPrivateNote?: boolean;
   watchedAt?: string;
   watchedEpisodes?: string[];
@@ -422,4 +423,93 @@ export interface TmdbTitleDetail {
 export interface TmdbGenre {
   id: number;
   name: string;
+}
+
+export interface CirclePollOption {
+  id: string; // e.g., "movie_12345"
+  tmdbId: number;
+  mediaType: MediaType;
+  title: string;
+  posterPath?: string;
+  releaseYear?: string;
+  tmdbRating?: number;
+  voterIds: string[];
+}
+
+export interface CirclePoll {
+  id: string;
+  circleId: string;
+  title: string;
+  createdBy: string;
+  createdByName: string;
+  status: "open" | "closed";
+  options: CirclePollOption[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WatchTonightSuggestion {
+  tmdbId: number;
+  mediaType: MediaType;
+  title: string;
+  posterPath: string | null;
+  releaseYear: string;
+  tmdbRating: number;
+  overview: string;
+  wantCount: number;
+  wantMemberNames: string[];
+  unwatchedByAll: boolean;
+  source: "overlap" | "shared_list" | "discover";
+}
+
+export interface CircleCompatibilityItem {
+  uid: string;
+  displayName: string;
+  photoURL?: string;
+  overlapCount: number;
+  ratedOverlapCount: number;
+  matchPercent: number | null;
+  sharedFavorites: {
+    tmdbId: number;
+    mediaType: MediaType;
+    title: string;
+    posterPath?: string;
+    myRating?: number | null;
+    theirRating?: number | null;
+  }[];
+}
+
+export interface WatchStatsPayload {
+  totalWatchedMovies: number;
+  totalWatchedSeries: number;
+  totalEpisodesWatched: number;
+  totalHoursWatched: number;
+  averageRating: number | null;
+  ratedCount: number;
+  topGenres: { name: string; count: number }[];
+  ratingHistogram: { bucket: string; count: number }[];
+  monthlyActivity: { month: string; label: string; count: number }[];
+  topPeople: {
+    personId: number;
+    name: string;
+    profilePath?: string;
+    knownForDepartment: string;
+    upcomingCount: number;
+  }[];
+  compatibility: CircleCompatibilityItem[];
+}
+
+export type CalendarEventKind = "episode" | "movie_release" | "followed_person";
+
+export interface CalendarEventItem {
+  id: string;
+  date: string; // YYYY-MM-DD
+  kind: CalendarEventKind;
+  tmdbId: number;
+  mediaType: MediaType;
+  title: string;
+  subtitle: string;
+  posterPath?: string;
+  personName?: string;
+  personId?: number;
 }

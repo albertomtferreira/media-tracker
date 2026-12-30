@@ -4,9 +4,12 @@ import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Activity,
+  BarChart3,
   Bookmark,
+  Calendar,
   Check,
   Compass,
+  Dice5,
   PlayCircle,
   Sparkles,
   Star,
@@ -364,9 +367,20 @@ export default function HomePage() {
             Your Up Next queue, personalized picks, and what your circle has been watching.
           </p>
         </div>
-        <Link href="/discover" className="btn btn-primary btn-sm">
-          <Compass size={16} /> Find Something New
-        </Link>
+        <div className="row-wrap" style={{ gap: 8 }}>
+          <Link href="/tonight" className="btn btn-secondary btn-sm">
+            <Dice5 size={15} /> Watch Tonight
+          </Link>
+          <Link href="/calendar" className="btn btn-secondary btn-sm">
+            <Calendar size={15} /> Calendar
+          </Link>
+          <Link href="/stats" className="btn btn-secondary btn-sm">
+            <BarChart3 size={15} /> Stats
+          </Link>
+          <Link href="/discover" className="btn btn-primary btn-sm">
+            <Compass size={15} /> Discover
+          </Link>
+        </div>
       </div>
 
       {showExistingUserSetupBanner && (
