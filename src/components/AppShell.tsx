@@ -21,6 +21,7 @@ import {
   ListChecks,
   LogOut,
   Moon,
+  Settings,
   Sun,
   Users,
   WifiOff,
@@ -30,7 +31,7 @@ import { OnboardingWizard } from "./OnboardingWizard";
 import { SearchAutocomplete } from "./SearchAutocomplete";
 import { SignInModal } from "./SignInModal";
 import { markAllNotificationsRead, markNotificationRead } from "@/lib/firestore-actions";
-import { getLocaleShortCode, SUPPORTED_LOCALES, type I18nKey } from "@/lib/i18n";
+import { SUPPORTED_LOCALES, type I18nKey } from "@/lib/i18n";
 import { formatRelativeTime, tmdbImageUrl } from "@/lib/tracking";
 
 const DESKTOP_NAV_ITEMS: { href: string; labelKey: I18nKey; icon: React.ComponentType<{ size?: number }> }[] = [
@@ -86,18 +87,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [bellOpen, setBellOpen] = useState(false);
   const [circleMenuOpen, setCircleMenuOpen] = useState(false);
   const [langMenuOpen, setLangMenuOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
   const bellRef = useRef<HTMLDivElement | null>(null);
   const circleRef = useRef<HTMLDivElement | null>(null);
   const langRef = useRef<HTMLDivElement | null>(null);
+  const userRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setBellOpen(false);
     setCircleMenuOpen(false);
     setLangMenuOpen(false);
+    setUserMenuOpen(false);
   }, [pathname]);
 
   useEffect(() => {
-    if (!bellOpen && !circleMenuOpen && !langMenuOpen) return;
+    if (!bellOpen && !circleMenuOpen && !langMenuOpen && !userMenuOpen) return;
     const onOutside = (e: MouseEvent) => {
       if (bellOpen && bellRef.current && !bellRef.current.contains(e.target as Node)) {
         setBellOpen(false);
@@ -108,12 +112,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       if (langMenuOpen && langRef.current && !langRef.current.contains(e.target as Node)) {
         setLangMenuOpen(false);
       }
+      if (userMenuOpen && userRef.current && !userRef.current.contains(e.target as Node)) {
+        setUserMenuOpen(false);
+      }
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setBellOpen(false);
         setCircleMenuOpen(false);
         setLangMenuOpen(false);
+        setUserMenuOpen(false);
       }
     };
     document.addEventListener("mousedown", onOutside);
@@ -122,7 +130,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       document.removeEventListener("mousedown", onOutside);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [bellOpen, circleMenuOpen, langMenuOpen]);
+  }, [bellOpen, circleMenuOpen, langMenuOpen, userMenuOpen]);
 
   const handleRedeem = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -197,6 +205,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   onClick={() => {
                     setBellOpen(false);
                     setLangMenuOpen(false);
+                    setUserMenuOpen(false);
                     setCircleMenuOpen((o) => !o);
                   }}
                   aria-haspopup="listbox"
@@ -273,6 +282,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   onClick={() => {
                     setCircleMenuOpen(false);
                     setLangMenuOpen(false);
+                    setUserMenuOpen(false);
                     setBellOpen((o) => !o);
                   }}
                   aria-label={t("header.notifications")}
@@ -363,24 +373,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </div>
             )}
 
-            {/* Compact Language Switcher */}
+            {/* Icon-only Language Switcher */}
             <div className="circle-switcher-wrap" ref={langRef}>
               <button
                 type="button"
                 id="header-lang-switcher"
-                className={`circle-switcher lang-switcher ${langMenuOpen ? "open" : ""}`}
+                className={`icon-btn lang-switcher-btn ${langMenuOpen ? "open" : ""}`}
                 onClick={() => {
                   setBellOpen(false);
                   setCircleMenuOpen(false);
+                  setUserMenuOpen(false);
                   setLangMenuOpen((o) => !o);
                 }}
                 aria-haspopup="listbox"
                 aria-expanded={langMenuOpen}
                 aria-label={`${t("header.language")}: ${locale}`}
-                title={t("header.language")}
+                title={`${t("header.language")} (${locale})`}
               >
-                <Globe size={14} className="circle-switcher-icon" />
-                <span className="tabular">{getLocaleShortCode(locale)}</span>
+                <Globe size={17} />
               </button>
 
               {langMenuOpen && (
@@ -420,22 +430,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               )}
             </div>
 
-            <button
-              type="button"
-              id="theme-toggle-btn"
-              className="icon-btn"
-              onClick={toggleTheme}
-              title={theme === "dark" ? t("header.themeLight") : t("header.themeDark")}
-              aria-label="Toggle color theme"
-            >
-              {theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
-            </button>
-
             {!authLoading && firebaseUser ? (
-              <div className="user-pill">
-                <Link
-                  href="/circle"
-                  className="user-avatar-link"
+              <div className="circle-switcher-wrap" ref={userRef}>
+                <button
+                  type="button"
+                  id="user-menu-btn"
+                  className={`user-avatar-btn ${userMenuOpen ? "open" : ""}`}
+                  onClick={() => {
+                    setBellOpen(false);
+                    setCircleMenuOpen(false);
+                    setLangMenuOpen(false);
+                    setUserMenuOpen((o) => !o);
+                  }}
+                  aria-haspopup="menu"
+                  aria-expanded={userMenuOpen}
+                  aria-label={profile?.displayName || firebaseUser.email || "Account"}
                   title={profile?.displayName || firebaseUser.email || "Account"}
                 >
                   {profile?.photoURL || firebaseUser.photoURL ? (
@@ -449,27 +458,83 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       {(profile?.displayName || firebaseUser.email || "U")[0].toUpperCase()}
                     </span>
                   )}
-                </Link>
-                <button
-                  type="button"
-                  id="sign-out-btn"
-                  className="icon-btn"
-                  onClick={() => void signOut()}
-                  title={t("header.signOut")}
-                  aria-label={t("header.signOut")}
-                >
-                  <LogOut size={16} />
                 </button>
+
+                {userMenuOpen && (
+                  <div className="circle-switcher-menu user-menu" role="menu">
+                    <div className="user-menu-profile">
+                      <span className="user-menu-name">
+                        {profile?.displayName || firebaseUser.displayName || firebaseUser.email}
+                      </span>
+                      {firebaseUser.email && (
+                        <span className="user-menu-email">{firebaseUser.email}</span>
+                      )}
+                    </div>
+
+                    <div className="circle-switcher-list">
+                      <Link
+                        href="/circle"
+                        role="menuitem"
+                        className="circle-switcher-item user-menu-item"
+                        onClick={() => setUserMenuOpen(false)}
+                      >
+                        <Settings size={15} />
+                        <span>{t("header.preferences")}</span>
+                      </Link>
+
+                      <button
+                        type="button"
+                        id="theme-toggle-btn"
+                        role="menuitem"
+                        className="circle-switcher-item user-menu-item"
+                        onClick={toggleTheme}
+                      >
+                        {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
+                        <span>
+                          {theme === "dark" ? t("header.themeLight") : t("header.themeDark")}
+                        </span>
+                      </button>
+
+                      <div className="user-menu-divider" role="separator" />
+
+                      <button
+                        type="button"
+                        id="sign-out-btn"
+                        role="menuitem"
+                        className="circle-switcher-item user-menu-item danger"
+                        onClick={() => {
+                          setUserMenuOpen(false);
+                          void signOut();
+                        }}
+                      >
+                        <LogOut size={15} />
+                        <span>{t("header.signOut")}</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             ) : !authLoading ? (
-              <button
-                type="button"
-                id="header-signin-btn"
-                className="btn btn-primary btn-sm"
-                onClick={openSignInModal}
-              >
-                {t("header.signIn")}
-              </button>
+              <>
+                <button
+                  type="button"
+                  id="theme-toggle-btn"
+                  className="icon-btn"
+                  onClick={toggleTheme}
+                  title={theme === "dark" ? t("header.themeLight") : t("header.themeDark")}
+                  aria-label="Toggle color theme"
+                >
+                  {theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
+                </button>
+                <button
+                  type="button"
+                  id="header-signin-btn"
+                  className="btn btn-primary btn-sm"
+                  onClick={openSignInModal}
+                >
+                  {t("header.signIn")}
+                </button>
+              </>
             ) : null}
           </div>
         </div>
