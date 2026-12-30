@@ -1839,9 +1839,46 @@ textarea {
   }
 }
 
+@media (max-width: 768px) {
+  .notif-wrapper {
+    position: static;
+  }
+
+  .notif-popover {
+    position: fixed;
+    top: calc(var(--nav-height) + 8px);
+    left: 12px;
+    right: 12px;
+    width: auto;
+    max-height: calc(100dvh - var(--nav-height) - 96px);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .notif-popover-list {
+    max-height: none;
+    flex: 1;
+    min-height: 0;
+  }
+}
+
 @media (max-width: 640px) {
+  .topbar-inner {
+    justify-content: space-between;
+    padding: 0 14px;
+  }
+
+  .topbar-actions {
+    margin-left: auto;
+  }
+
   .topbar-search {
     display: none;
+  }
+
+  .search-dropdown {
+    min-width: 0;
+    width: 100%;
   }
 
   .poster-grid {
