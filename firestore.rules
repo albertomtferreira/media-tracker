@@ -1,30 +1,36 @@
 rules_version = '2';
 
-// Assumed Data Model:
-// - users/{userId} (PII-free circle profile): uid (immutable), displayName (<= 80), photoURL (<= 500), role ('admin'|'member', immutable), region (^[A-Z]{2}$), streamingServiceIds (optional list <= 40), notificationPrefs (optional map of 7 booleans), createdAt (immutable), updatedAt
+// Assumed Data Model (Strict Multi-Circle Isolation):
+// - users/{userId} (owner-only profile, server-written via /api/circle/me, /api/circle/join, /api/circle/profile): uid, displayName, photoURL, role, region, circleIds, streamingServiceIds, notificationPrefs, createdAt, updatedAt
 // - users_private/{userId} (owner-only PII, server-written): uid, email, inviteCodeUsed, updatedAt
-// - circleConfig/{configId} (server-only bootstrap singleton): adminUid, createdAt
-// - invites/{inviteId} (server-only invite tokens): code, createdBy, label, maxUses, usedCount, revoked, createdAt, expiresAt
-// - entries/{entryId} (ID: {ownerId}_{mediaType}_{tmdbId}): ownerId (immutable), ownerName (matches caller user doc), ownerPhotoURL, tmdbId (int > 0, immutable), mediaType ('movie'|'tv', immutable), title, posterPath, backdropPath, releaseYear, genres (list <= 8), runtimeMinutes (int), tmdbRating, seriesStatus, status (enum), rating (null or 0.5..10 in 0.5 steps), publicNote (<= 2000), hasPrivateNote (bool), watchedAt, watchedEpisodes (list <= 2000), airedEpisodesCount, totalSeasons, nextEpisode (null or bounded map), muted (optional bool), notifiedKeys (optional server-managed list <= 50, immutable to clients), createdAt (immutable), updatedAt
+// - circleConfig/{configId} (server-only bootstrap singleton): adminUid, defaultCircleId, createdAt
+// - circles/{circleId} (server-managed isolated circles): name, description, ownerId, adminIds, memberIds, memberProfiles, maxMembers, createdAt, updatedAt
+// - circles/{circleId}/activity/{activityId} (server-written isolated circle activity): circleId, actorId, actorName, actorPhotoURL, action, tmdbId, mediaType, title, posterPath, rating, episodeLabel, listName, createdAt
+// - invites/{inviteId} (server-only circle-scoped invite tokens): code, circleId, circleName, createdBy, label, maxUses, usedCount, revoked, createdAt, expiresAt
+// - entries/{entryId} (ID: {ownerId}_{mediaType}_{tmdbId}, owner-only in Firestore; cross-member circle views served via verified /api/circles/[circleId]/title/...): ownerId (immutable), ownerName (matches caller user doc), ownerPhotoURL, tmdbId (int > 0, immutable), mediaType ('movie'|'tv', immutable), title, posterPath, backdropPath, releaseYear, genres (list <= 8), runtimeMinutes (int), tmdbRating, seriesStatus, status (enum), rating (null or 0.5..10 in 0.5 steps), publicNote (<= 2000), hasPrivateNote (bool), watchedAt, watchedEpisodes (list <= 2000), airedEpisodesCount, totalSeasons, nextEpisode (null or bounded map), muted (optional bool), notifiedKeys (optional server-managed list <= 50, immutable to clients), createdAt (immutable), updatedAt
 // - privateNotes/{noteId} (ID: {ownerId}_{mediaType}_{tmdbId}): ownerId (immutable), tmdbId (int > 0, immutable), mediaType ('movie'|'tv', immutable), text (<= 5000), updatedAt
-// - sharedLists/{listId}: name (<= 100), description (<= 500), ownerId (immutable), memberIds (unique list <= 50), createdAt (immutable), updatedAt
+// - sharedLists/{listId}: circleId (immutable, required on create), name (<= 100), description (<= 500), ownerId (immutable), memberIds (unique list <= 50, strictly subset of circles/{circleId}.memberIds), createdAt (immutable), updatedAt
 // - sharedLists/{listId}/items/{itemId} (ID: {mediaType}_{tmdbId}): listId (immutable), tmdbId (immutable), mediaType (immutable), title, posterPath, releaseYear, tmdbRating, addedBy (immutable), addedByName (immutable, matches caller user doc), addedAt (immutable)
-// - activity/{activityId}: actorId, actorName (matches caller user doc), actorPhotoURL, action (enum), tmdbId, mediaType, title, posterPath, rating (0.5..10 in 0.5 steps), episodeLabel, listName, createdAt
+// - activity/{activityId} (retired legacy collection): all denied to clients
 // - notifications/{notificationId} (server-created alerts): recipientId, category, title, body, url, posterPath, actorName, tmdbId, mediaType, read (bool), createdAt
 // - pushSubscriptions/{subId} (ID: {ownerId}_{20-char-hex}): ownerId (immutable), endpoint (https URL <= 1000), keys (map: p256dh, auth), deviceLabel (<= 80), createdAt (immutable), updatedAt
+// - followedPeople/{followId} (ID: {ownerId}_{personId}, owner-only in Firestore; cross-member circle views served via verified /api/circles/[circleId]/person/...): ownerId, ownerName, ownerPhotoURL, personId, name, profilePath, knownForDepartment, roleFilter, muted, upcomingTitles, knownCreditKeys, notifiedKeys, createdAt, updatedAt
 //
 // Access Matrix:
-// - users/{userId}: get/list -> circle members (PII-free); create/delete -> server only; update -> owner (displayName, photoURL, region, streamingServiceIds, notificationPrefs, updatedAt; uid, role, createdAt immutable)
-// - users_private/{userId}: get -> owner (circle member); list/create/update/delete -> server only
+// - users/{userId}: get -> owner only; list/create/update/delete -> server only
+// - users_private/{userId}: get -> owner only (registered user); list/create/update/delete -> server only
 // - circleConfig/{configId}: all denied to clients (server Admin SDK only)
+// - circles/{circleId}: get/list -> strictly members in resource.data.memberIds; create/update/delete -> server only
+// - circles/{circleId}/activity/{activityId}: get/list -> strictly members of parent circle; create/update/delete -> server only
 // - invites/{inviteId}: all denied to clients (server Admin SDK only)
-// - entries/{entryId}: get/list -> circle members; create/update/delete -> owner (circle member, deterministic doc ID, notifiedKeys server-only)
-// - privateNotes/{noteId}: get/delete -> strictly owner (null-safe via deterministic ID); list/create/update -> strictly owner only (circle member, deterministic doc ID)
-// - sharedLists/{listId}: get/list -> list members; create -> circle member; update -> owner OR member (updatedAt only); delete -> owner
+// - entries/{entryId}: get/list/create/update/delete -> strictly owner only (deterministic doc ID, notifiedKeys server-only)
+// - privateNotes/{noteId}: get/list/create/update/delete -> strictly owner only (null-safe deterministic doc ID)
+// - sharedLists/{listId}: get/list -> list members; create -> member of circleId with all memberIds inside circleId; update -> owner (keeping memberIds within circleId) OR member (updatedAt only); delete -> owner
 // - sharedLists/{listId}/items/{itemId}: get/list/create/update/delete -> parent shared list members
-// - activity/{activityId}: get/list -> circle members; create -> circle member (actorId == uid); update -> denied; delete -> actor
-// - notifications/{notificationId}: get/list/delete -> recipient (circle member); create -> server only; update -> recipient ('read' boolean only)
-// - pushSubscriptions/{subId}: get/delete -> strictly owner (null-safe deterministic ID); list/create/update -> strictly owner (circle member)
+// - activity/{activityId}: all denied to clients (retired)
+// - notifications/{notificationId}: get/list/delete -> recipient only; create -> server only; update -> recipient ('read' boolean only)
+// - pushSubscriptions/{subId}: get/list/create/update/delete -> strictly owner only (null-safe deterministic doc ID)
+// - followedPeople/{followId}: get/list/delete -> strictly owner only (null-safe deterministic doc ID); create -> server only; update -> owner ('muted' + 'updatedAt' only)
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -36,13 +42,30 @@ service cloud.firestore {
       return isAuthenticated() && request.auth.uid == userId;
     }
 
-    function isCircleMember() {
+    function isRegisteredUser() {
       return isAuthenticated()
         && exists(/databases/$(database)/documents/users/$(request.auth.uid));
     }
 
     function callerDisplayName() {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.displayName;
+    }
+
+    function isMemberOfCircle(circleId) {
+      return isRegisteredUser()
+        && exists(/databases/$(database)/documents/circles/$(circleId))
+        && request.auth.uid in get(/databases/$(database)/documents/circles/$(circleId)).data.memberIds;
+    }
+
+    function allMembersInCircle(circleId, memberIds) {
+      return exists(/databases/$(database)/documents/circles/$(circleId))
+        && get(/databases/$(database)/documents/circles/$(circleId)).data.memberIds.hasAll(memberIds);
+    }
+
+    function isOwnEntryId(entryId) {
+      return entryId.size() > request.auth.uid.size() + 1
+        && entryId[0:request.auth.uid.size() + 1] == request.auth.uid + '_'
+        && entryId[request.auth.uid.size() + 1:entryId.size()].matches('^(movie|tv)_[0-9]+$');
     }
 
     function isOwnPrivateNoteId(noteId) {
@@ -63,10 +86,21 @@ service cloud.firestore {
         && followId[request.auth.uid.size() + 1:followId.size()].matches('^[0-9]+$');
     }
 
+    function isValidCircleId(val) {
+      return val is string && val.matches('^[a-zA-Z0-9_-]{1,128}$');
+    }
+
+    function isParentCircleMember(listData) {
+      return 'circleId' in listData
+        && isValidCircleId(listData.circleId)
+        && isMemberOfCircle(listData.circleId);
+    }
+
     function isSharedListMember(listId) {
-      return isCircleMember()
+      return isRegisteredUser()
         && exists(/databases/$(database)/documents/sharedLists/$(listId))
-        && request.auth.uid in get(/databases/$(database)/documents/sharedLists/$(listId)).data.memberIds;
+        && request.auth.uid in get(/databases/$(database)/documents/sharedLists/$(listId)).data.memberIds
+        && isParentCircleMember(get(/databases/$(database)/documents/sharedLists/$(listId)).data);
     }
 
     function areImmutableFieldsUnchanged(fields) {
@@ -100,20 +134,6 @@ service cloud.firestore {
         && (val * 2) == int(val * 2);
     }
 
-    function isValidNotificationPrefs(val) {
-      return val is map
-        && val.keys().hasAll(['pushEnabled', 'episodes', 'premieres', 'streaming', 'sharedLists', 'friendReviews', 'invites'])
-        && val.keys().hasOnly(['pushEnabled', 'episodes', 'premieres', 'streaming', 'sharedLists', 'friendReviews', 'invites', 'followedPeople'])
-        && val.pushEnabled is bool
-        && val.episodes is bool
-        && val.premieres is bool
-        && val.streaming is bool
-        && val.sharedLists is bool
-        && val.friendReviews is bool
-        && val.invites is bool
-        && (!('followedPeople' in val) || val.followedPeople is bool);
-    }
-
     function isValidNextEpisode(val) {
       return val == null || (
         val is map
@@ -127,23 +147,6 @@ service cloud.firestore {
       );
     }
 
-    function isValidUser(data) {
-      return data.keys().hasAll(['uid', 'displayName', 'role', 'region', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly([
-          'uid', 'displayName', 'photoURL', 'role', 'region',
-          'streamingServiceIds', 'notificationPrefs', 'createdAt', 'updatedAt'
-        ])
-        && isNonEmptyString(data.uid, 128)
-        && isNonEmptyString(data.displayName, 80)
-        && isOptionalString(data, 'photoURL', 500)
-        && (data.role == 'admin' || data.role == 'member')
-        && data.region is string && data.region.matches('^[A-Z]{2}$')
-        && (!('streamingServiceIds' in data) || (data.streamingServiceIds is list && data.streamingServiceIds.size() <= 40))
-        && (!('notificationPrefs' in data) || isValidNotificationPrefs(data.notificationPrefs))
-        && isIsoTimestamp(data.createdAt)
-        && isIsoTimestamp(data.updatedAt);
-    }
-
     function isValidMediaEntry(data) {
       return data.keys().hasAll(['ownerId', 'ownerName', 'tmdbId', 'mediaType', 'title', 'status', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly([
@@ -155,7 +158,11 @@ service cloud.firestore {
         ])
         && isNonEmptyString(data.ownerId, 128)
         && isNonEmptyString(data.ownerName, 80)
-        && isOptionalString(data, 'ownerPhotoURL', 500)
+        && (
+          !('ownerPhotoURL' in data)
+          || data.ownerPhotoURL == ''
+          || (data.ownerPhotoURL is string && data.ownerPhotoURL.size() <= 500 && data.ownerPhotoURL.matches('^https://.*$'))
+        )
         && data.tmdbId is int && data.tmdbId > 0 && data.tmdbId <= 999999999
         && isValidMediaType(data.mediaType)
         && isNonEmptyString(data.title, 200)
@@ -170,7 +177,7 @@ service cloud.firestore {
         && (!('rating' in data) || data.rating == null || isValidHalfStepRating(data.rating))
         && isOptionalString(data, 'publicNote', 2000)
         && (!('hasPrivateNote' in data) || data.hasPrivateNote is bool)
-        && isOptionalString(data, 'watchedAt', 20)
+        && (!('watchedAt' in data) || (data.watchedAt is string && data.watchedAt.matches('^$|^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
         && (!('watchedEpisodes' in data) || (data.watchedEpisodes is list && data.watchedEpisodes.size() <= 2000))
         && (!('airedEpisodesCount' in data) || (data.airedEpisodesCount is int && data.airedEpisodesCount >= 0 && data.airedEpisodesCount <= 20000))
         && (!('totalSeasons' in data) || (data.totalSeasons is int && data.totalSeasons >= 0 && data.totalSeasons <= 500))
@@ -192,8 +199,9 @@ service cloud.firestore {
     }
 
     function isValidSharedList(data) {
-      return data.keys().hasAll(['name', 'ownerId', 'memberIds', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['name', 'description', 'ownerId', 'memberIds', 'createdAt', 'updatedAt'])
+      return data.keys().hasAll(['circleId', 'name', 'ownerId', 'memberIds', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['circleId', 'name', 'description', 'ownerId', 'memberIds', 'createdAt', 'updatedAt'])
+        && isValidCircleId(data.circleId)
         && isNonEmptyString(data.name, 100)
         && isOptionalString(data, 'description', 500)
         && isNonEmptyString(data.ownerId, 128)
@@ -223,27 +231,6 @@ service cloud.firestore {
         && isIsoTimestamp(data.addedAt);
     }
 
-    function isValidActivityEvent(data) {
-      return data.keys().hasAll(['actorId', 'actorName', 'action', 'tmdbId', 'mediaType', 'title', 'createdAt'])
-        && data.keys().hasOnly([
-          'actorId', 'actorName', 'actorPhotoURL', 'action', 'tmdbId', 'mediaType',
-          'title', 'posterPath', 'rating', 'episodeLabel', 'listName', 'createdAt'
-        ])
-        && isNonEmptyString(data.actorId, 128)
-        && isNonEmptyString(data.actorName, 80)
-        && data.actorName == callerDisplayName()
-        && isOptionalString(data, 'actorPhotoURL', 500)
-        && data.action in ['started', 'watched', 'caught_up', 'rated', 'reviewed', 'added_to_watchlist', 'added_to_shared_list']
-        && data.tmdbId is int && data.tmdbId > 0 && data.tmdbId <= 999999999
-        && isValidMediaType(data.mediaType)
-        && isNonEmptyString(data.title, 200)
-        && isOptionalString(data, 'posterPath', 300)
-        && (!('rating' in data) || isValidHalfStepRating(data.rating))
-        && isOptionalString(data, 'episodeLabel', 40)
-        && isOptionalString(data, 'listName', 100)
-        && isIsoTimestamp(data.createdAt);
-    }
-
     function isValidPushSubscription(data) {
       return data.keys().hasAll(['ownerId', 'endpoint', 'keys', 'deviceLabel', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly(['ownerId', 'endpoint', 'keys', 'deviceLabel', 'createdAt', 'updatedAt'])
@@ -263,16 +250,12 @@ service cloud.firestore {
     }
 
     match /users/{userId} {
-      allow get, list: if isCircleMember();
-      allow create, delete: if false;
-      allow update: if isOwner(userId)
-        && isCircleMember()
-        && isValidUser(request.resource.data)
-        && areImmutableFieldsUnchanged(['uid', 'role', 'createdAt']);
+      allow get: if isOwner(userId);
+      allow list, create, update, delete: if false;
     }
 
     match /users_private/{userId} {
-      allow get: if isOwner(userId) && isCircleMember();
+      allow get: if isOwner(userId) && isRegisteredUser();
       allow list, create, update, delete: if false;
     }
 
@@ -280,19 +263,36 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    match /circles/{circleId} {
+      allow get, list: if isRegisteredUser()
+        && request.auth.uid in resource.data.memberIds;
+      allow create, update, delete: if false;
+
+      match /activity/{activityId} {
+        allow get, list: if isMemberOfCircle(circleId);
+        allow create, update, delete: if false;
+      }
+    }
+
     match /invites/{inviteId} {
       allow read, write: if false;
     }
 
     match /entries/{entryId} {
-      allow get, list: if isCircleMember();
-      allow create: if isCircleMember()
+      allow get: if isRegisteredUser()
+        && (
+          (resource != null && resource.data.ownerId == request.auth.uid)
+          || (resource == null && isOwnEntryId(entryId))
+        );
+      allow list: if isRegisteredUser()
+        && resource.data.ownerId == request.auth.uid;
+      allow create: if isRegisteredUser()
         && isValidMediaEntry(request.resource.data)
         && !('notifiedKeys' in request.resource.data)
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.ownerName == callerDisplayName()
         && entryId == request.auth.uid + '_' + request.resource.data.mediaType + '_' + string(request.resource.data.tmdbId);
-      allow update: if isCircleMember()
+      allow update: if isRegisteredUser()
         && resource.data.ownerId == request.auth.uid
         && isValidMediaEntry(request.resource.data)
         && areImmutableFieldsUnchanged(['ownerId', 'tmdbId', 'mediaType', 'createdAt', 'notifiedKeys'])
@@ -300,27 +300,30 @@ service cloud.firestore {
           areImmutableFieldsUnchanged(['ownerName'])
           || request.resource.data.ownerName == callerDisplayName()
         );
-      allow delete: if isCircleMember()
-        && resource.data.ownerId == request.auth.uid;
+      allow delete: if isRegisteredUser()
+        && (
+          (resource != null && resource.data.ownerId == request.auth.uid)
+          || (resource == null && isOwnEntryId(entryId))
+        );
     }
 
     match /privateNotes/{noteId} {
-      allow get: if isCircleMember()
+      allow get: if isRegisteredUser()
         && (
           (resource != null && resource.data.ownerId == request.auth.uid)
           || (resource == null && isOwnPrivateNoteId(noteId))
         );
-      allow list: if isCircleMember()
+      allow list: if isRegisteredUser()
         && resource.data.ownerId == request.auth.uid;
-      allow create: if isCircleMember()
+      allow create: if isRegisteredUser()
         && isValidPrivateNote(request.resource.data)
         && request.resource.data.ownerId == request.auth.uid
         && noteId == request.auth.uid + '_' + request.resource.data.mediaType + '_' + string(request.resource.data.tmdbId);
-      allow update: if isCircleMember()
+      allow update: if isRegisteredUser()
         && resource.data.ownerId == request.auth.uid
         && isValidPrivateNote(request.resource.data)
         && areImmutableFieldsUnchanged(['ownerId', 'tmdbId', 'mediaType']);
-      allow delete: if isCircleMember()
+      allow delete: if isRegisteredUser()
         && (
           (resource != null && resource.data.ownerId == request.auth.uid)
           || (resource == null && isOwnPrivateNoteId(noteId))
@@ -328,23 +331,34 @@ service cloud.firestore {
     }
 
     match /sharedLists/{listId} {
-      allow get, list: if isCircleMember()
+      allow get: if isRegisteredUser()
+        && resource != null
+        && request.auth.uid in resource.data.memberIds
+        && isParentCircleMember(resource.data);
+      allow list: if isRegisteredUser()
         && request.auth.uid in resource.data.memberIds;
-      allow create: if isCircleMember()
+      allow create: if isRegisteredUser()
         && request.resource.data.ownerId == request.auth.uid
         && request.auth.uid in request.resource.data.memberIds
-        && isValidSharedList(request.resource.data);
-      allow update: if isCircleMember()
         && isValidSharedList(request.resource.data)
-        && areImmutableFieldsUnchanged(['ownerId', 'createdAt'])
+        && isMemberOfCircle(request.resource.data.circleId)
+        && allMembersInCircle(request.resource.data.circleId, request.resource.data.memberIds);
+      allow update: if isRegisteredUser()
+        && isValidSharedList(request.resource.data)
+        && isParentCircleMember(resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt', 'circleId'])
         && (
-          (resource.data.ownerId == request.auth.uid && request.auth.uid in request.resource.data.memberIds)
+          (
+            resource.data.ownerId == request.auth.uid
+            && request.auth.uid in request.resource.data.memberIds
+            && allMembersInCircle(resource.data.circleId, request.resource.data.memberIds)
+          )
           || (
             request.auth.uid in resource.data.memberIds
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['updatedAt'])
           )
         );
-      allow delete: if isCircleMember()
+      allow delete: if isRegisteredUser()
         && resource.data.ownerId == request.auth.uid;
 
       match /items/{itemId} {
@@ -363,45 +377,39 @@ service cloud.firestore {
     }
 
     match /activity/{activityId} {
-      allow get, list: if isCircleMember();
-      allow create: if isCircleMember()
-        && request.resource.data.actorId == request.auth.uid
-        && isValidActivityEvent(request.resource.data);
-      allow update: if false;
-      allow delete: if isCircleMember()
-        && resource.data.actorId == request.auth.uid;
+      allow read, write: if false;
     }
 
     match /notifications/{notificationId} {
-      allow get, list: if isCircleMember()
+      allow get, list: if isRegisteredUser()
         && resource.data.recipientId == request.auth.uid;
       allow create: if false;
-      allow update: if isCircleMember()
+      allow update: if isRegisteredUser()
         && resource.data.recipientId == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
         && 'read' in request.resource.data
         && request.resource.data.read is bool;
-      allow delete: if isCircleMember()
+      allow delete: if isRegisteredUser()
         && resource.data.recipientId == request.auth.uid;
     }
 
     match /pushSubscriptions/{subId} {
-      allow get: if isCircleMember()
+      allow get: if isRegisteredUser()
         && (
           (resource != null && resource.data.ownerId == request.auth.uid)
           || (resource == null && isOwnPushSubId(subId))
         );
-      allow list: if isCircleMember()
+      allow list: if isRegisteredUser()
         && resource.data.ownerId == request.auth.uid;
-      allow create: if isCircleMember()
+      allow create: if isRegisteredUser()
         && isValidPushSubscription(request.resource.data)
         && request.resource.data.ownerId == request.auth.uid
         && isOwnPushSubId(subId);
-      allow update: if isCircleMember()
+      allow update: if isRegisteredUser()
         && resource.data.ownerId == request.auth.uid
         && isValidPushSubscription(request.resource.data)
         && areImmutableFieldsUnchanged(['ownerId', 'endpoint', 'createdAt']);
-      allow delete: if isCircleMember()
+      allow delete: if isRegisteredUser()
         && (
           (resource != null && resource.data.ownerId == request.auth.uid)
           || (resource == null && isOwnPushSubId(subId))
@@ -409,16 +417,22 @@ service cloud.firestore {
     }
 
     match /followedPeople/{followId} {
-      allow get, list: if isCircleMember();
+      allow get: if isRegisteredUser()
+        && (
+          (resource != null && resource.data.ownerId == request.auth.uid)
+          || (resource == null && isOwnFollowId(followId))
+        );
+      allow list: if isRegisteredUser()
+        && resource.data.ownerId == request.auth.uid;
       allow create: if false;
-      allow update: if isCircleMember()
+      allow update: if isRegisteredUser()
         && resource.data.ownerId == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['muted', 'updatedAt'])
         && 'muted' in request.resource.data
         && request.resource.data.muted is bool
         && 'updatedAt' in request.resource.data
         && isIsoTimestamp(request.resource.data.updatedAt);
-      allow delete: if isCircleMember()
+      allow delete: if isRegisteredUser()
         && (
           (resource != null && resource.data.ownerId == request.auth.uid)
           || (resource == null && isOwnFollowId(followId))

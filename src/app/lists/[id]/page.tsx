@@ -35,7 +35,8 @@ export default function SharedListDetailPage() {
   const {
     firebaseUser,
     profile,
-    circleMembers,
+    circles,
+    activeCircle,
     sharedLists,
     myEntries,
     getIdToken,
@@ -45,6 +46,22 @@ export default function SharedListDetailPage() {
     () => sharedLists.find((l) => l.id === listId) || null,
     [sharedLists, listId]
   );
+
+  const parentCircle = useMemo(() => {
+    if (list?.circleId) {
+      return circles.find((c) => c.id === list.circleId) || null;
+    }
+    return activeCircle;
+  }, [circles, list?.circleId, activeCircle]);
+
+  const parentCircleMembers = useMemo(() => {
+    if (!parentCircle) return [];
+    const map = parentCircle.memberProfiles || {};
+    return parentCircle.memberIds
+      .map((uid) => map[uid])
+      .filter((m): m is NonNullable<typeof m> => Boolean(m))
+      .sort((a, b) => a.displayName.localeCompare(b.displayName));
+  }, [parentCircle]);
 
   const [items, setItems] = useState<SharedListItem[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
@@ -72,7 +89,13 @@ export default function SharedListDetailPage() {
           .sort((a, b) => b.addedAt.localeCompare(a.addedAt));
         setItems(listItems);
       },
-      (err) => handleFirestoreError(err, OperationType.LIST, path)
+      (err) => {
+        if ((err as { code?: string })?.code === "permission-denied") {
+          setItems([]);
+          return;
+        }
+        handleFirestoreError(err, OperationType.LIST, path);
+      }
     );
     return () => unsub();
   }, [firebaseUser, profile, list?.id, deletingList]);
@@ -151,6 +174,7 @@ export default function SharedListDetailPage() {
     await addItemToSharedList({
       listId: list.id,
       listName: list.name,
+      circleId: list.circleId,
       profile,
       tmdbId: result.tmdbId,
       mediaType: result.mediaType,
@@ -172,9 +196,13 @@ export default function SharedListDetailPage() {
 
   const handleToggleListMember = async (uid: string) => {
     if (!list || uid === list.ownerId) return;
-    const nextMembers = list.memberIds.includes(uid)
-      ? list.memberIds.filter((id) => id !== uid)
-      : [...list.memberIds, uid];
+    const allowedSet = parentCircle ? new Set(parentCircle.memberIds) : null;
+    const baseMembers = allowedSet
+      ? list.memberIds.filter((id) => id === list.ownerId || allowedSet.has(id))
+      : list.memberIds;
+    const nextMembers = baseMembers.includes(uid)
+      ? baseMembers.filter((id) => id !== uid)
+      : [...baseMembers, uid].slice(0, 50);
     await updateSharedListMembers(list.id, nextMembers);
   };
 
@@ -193,7 +221,7 @@ export default function SharedListDetailPage() {
   }
 
   const listMembers = list.memberIds
-    .map((uid) => circleMembers.find((m) => m.uid === uid))
+    .map((uid) => parentCircleMembers.find((m) => m.uid === uid))
     .filter((m): m is NonNullable<typeof m> => Boolean(m));
 
   const isOwner = profile?.uid === list.ownerId;
@@ -474,7 +502,9 @@ export default function SharedListDetailPage() {
         <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Manage list members">
           <div className="modal-card">
             <div className="row-between">
-              <h2 style={{ fontSize: "1.15rem" }}>List Members</h2>
+              <h2 style={{ fontSize: "1.15rem" }}>
+                List Members{parentCircle ? ` · ${parentCircle.name}` : ""}
+              </h2>
               <button
                 type="button"
                 className="icon-btn"
@@ -485,7 +515,7 @@ export default function SharedListDetailPage() {
               </button>
             </div>
             <div className="stack-sm">
-              {circleMembers.map((m) => {
+              {parentCircleMembers.map((m) => {
                 const inList = list.memberIds.includes(m.uid);
                 const locked = m.uid === list.ownerId;
                 return (

@@ -2,7 +2,7 @@
   "entities": {
     "UserProfile": {
       "title": "User Profile",
-      "description": "PII-free private circle member profile and preferences",
+      "description": "Owner-only user profile and personal preferences (server-written via API)",
       "type": "object",
       "properties": {
         "uid": {
@@ -12,7 +12,7 @@
         },
         "displayName": {
           "type": "string",
-          "description": "Display name shown to circle members",
+          "description": "Display name synced into circles the user belongs to",
           "maxLength": 80
         },
         "photoURL": {
@@ -22,13 +22,18 @@
         },
         "role": {
           "type": "string",
-          "description": "Circle role: admin or member",
+          "description": "Account role: admin or member",
           "pattern": "^(admin|member)$"
         },
         "region": {
           "type": "string",
           "description": "ISO 3166-1 alpha-2 country code for streaming providers",
           "pattern": "^[A-Z]{2}$"
+        },
+        "circleIds": {
+          "type": "array",
+          "description": "IDs of isolated circles this user belongs to (server-managed)",
+          "items": { "type": "string", "maxLength": 128 }
         },
         "streamingServiceIds": {
           "type": "array",
@@ -82,12 +87,17 @@
     },
     "CircleConfig": {
       "title": "Circle Configuration",
-      "description": "Server-managed singleton recording the circle bootstrap admin",
+      "description": "Server-managed singleton recording the initial bootstrap admin and default circle",
       "type": "object",
       "properties": {
         "adminUid": {
           "type": "string",
           "description": "UID of the initial circle administrator",
+          "maxLength": 128
+        },
+        "defaultCircleId": {
+          "type": "string",
+          "description": "ID of the initial bootstrapped circle",
           "maxLength": 128
         },
         "createdAt": {
@@ -98,9 +108,60 @@
       },
       "required": ["adminUid", "createdAt"]
     },
+    "Circle": {
+      "title": "Private Circle",
+      "description": "Isolated friend/family group with its own member roster, capacity limit, admins, and activity feed (server-managed)",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Circle name",
+          "maxLength": 60
+        },
+        "description": {
+          "type": "string",
+          "description": "Optional circle description",
+          "maxLength": 240
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Creator UID (cannot be removed or demoted)",
+          "maxLength": 128
+        },
+        "adminIds": {
+          "type": "array",
+          "description": "UIDs with admin privileges in this circle",
+          "items": { "type": "string", "maxLength": 128 }
+        },
+        "memberIds": {
+          "type": "array",
+          "description": "UIDs belonging to this circle",
+          "items": { "type": "string", "maxLength": 128 }
+        },
+        "memberProfiles": {
+          "type": "object",
+          "description": "Map of uid -> PII-free CircleMemberSummary (displayName, photoURL, role, region, joinedAt)"
+        },
+        "maxMembers": {
+          "type": "integer",
+          "description": "Maximum allowed members in this circle (2..100)"
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO 8601 creation timestamp",
+          "maxLength": 40
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO 8601 update timestamp",
+          "maxLength": 40
+        }
+      },
+      "required": ["name", "ownerId", "adminIds", "memberIds", "memberProfiles", "maxMembers", "createdAt", "updatedAt"]
+    },
     "Invite": {
       "title": "Circle Invite",
-      "description": "Admin-generated invite link allowing friends and family to join the circle",
+      "description": "Circle-scoped admin-generated invite link allowing new or existing users to join a specific circle",
       "type": "object",
       "properties": {
         "code": {
@@ -108,9 +169,19 @@
           "description": "Unique invite code",
           "pattern": "^[a-zA-Z0-9_-]{8,32}$"
         },
+        "circleId": {
+          "type": "string",
+          "description": "Target circle ID this invite grants membership to",
+          "maxLength": 128
+        },
+        "circleName": {
+          "type": "string",
+          "description": "Denormalized target circle name",
+          "maxLength": 60
+        },
         "createdBy": {
           "type": "string",
-          "description": "Admin UID who created the invite",
+          "description": "Circle admin UID who created the invite",
           "maxLength": 128
         },
         "label": {
@@ -141,11 +212,11 @@
           "maxLength": 40
         }
       },
-      "required": ["code", "createdBy", "maxUses", "usedCount", "revoked", "createdAt"]
+      "required": ["code", "circleId", "createdBy", "maxUses", "usedCount", "revoked", "createdAt"]
     },
     "MediaEntry": {
       "title": "Media Entry",
-      "description": "User tracking record for a movie or TV series visible to circle members",
+      "description": "Owner-only Firestore tracking record for a movie or TV series (cross-member circle views served via verified circle API)",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -221,7 +292,7 @@
         },
         "publicNote": {
           "type": "string",
-          "description": "Review or note shared with circle members",
+          "description": "Review or note shared within the user's circles",
           "maxLength": 2000
         },
         "hasPrivateNote": {
@@ -306,9 +377,14 @@
     },
     "SharedList": {
       "title": "Shared Watchlist",
-      "description": "Collaborative watchlist shared among circle members",
+      "description": "Collaborative watchlist strictly scoped to a single circle and subset of its members",
       "type": "object",
       "properties": {
+        "circleId": {
+          "type": "string",
+          "description": "Parent circle ID that owns this shared watchlist",
+          "maxLength": 128
+        },
         "name": {
           "type": "string",
           "description": "Shared list title",
@@ -326,7 +402,7 @@
         },
         "memberIds": {
           "type": "array",
-          "description": "Circle member UIDs who belong to this list",
+          "description": "Circle member UIDs who belong to this list (must be members of circleId)",
           "items": { "type": "string", "maxLength": 128 }
         },
         "createdAt": {
@@ -340,7 +416,7 @@
           "maxLength": 40
         }
       },
-      "required": ["name", "ownerId", "memberIds", "createdAt", "updatedAt"]
+      "required": ["circleId", "name", "ownerId", "memberIds", "createdAt", "updatedAt"]
     },
     "SharedListItem": {
       "title": "Shared Watchlist Item",
@@ -400,9 +476,14 @@
     },
     "ActivityEvent": {
       "title": "Circle Activity Event",
-      "description": "Recent watching, rating, or watchlist activity visible to circle members",
+      "description": "Server-written activity event isolated to a single circle subcollection",
       "type": "object",
       "properties": {
+        "circleId": {
+          "type": "string",
+          "description": "Parent circle ID",
+          "maxLength": 128
+        },
         "actorId": {
           "type": "string",
           "description": "UID of user who performed the action",
@@ -462,7 +543,7 @@
           "maxLength": 40
         }
       },
-      "required": ["actorId", "actorName", "action", "tmdbId", "mediaType", "title", "createdAt"]
+      "required": ["circleId", "actorId", "actorName", "action", "tmdbId", "mediaType", "title", "createdAt"]
     },
     "AppNotification": {
       "title": "App Notification",
@@ -502,7 +583,7 @@
     },
     "FollowedPerson": {
       "title": "Followed Person",
-      "description": "Cast member, director, or producer followed for new release and streaming alerts",
+      "description": "Owner-only record of cast member, director, or producer followed for release and streaming alerts",
       "type": "object",
       "properties": {
         "ownerId": { "type": "string", "maxLength": 128 },
@@ -526,7 +607,7 @@
   "firestore": {
     "/users/{userId}": {
       "schema": "UserProfile",
-      "description": "PII-free private circle member profiles and streaming region preferences"
+      "description": "Owner-only user profile and streaming/notification preferences (server-written via API)"
     },
     "/users_private/{userId}": {
       "schema": "UserPrivate",
@@ -536,21 +617,29 @@
       "schema": "CircleConfig",
       "description": "Server-only singleton storing bootstrap admin metadata"
     },
+    "/circles/{circleId}": {
+      "schema": "Circle",
+      "description": "Isolated private circles readable only by members listed in memberIds (server-written)"
+    },
+    "/circles/{circleId}/activity/{activityId}": {
+      "schema": "ActivityEvent",
+      "description": "Circle-isolated activity feed readable only by members of the parent circle (server-written)"
+    },
     "/invites/{inviteId}": {
       "schema": "Invite",
-      "description": "Admin-managed invite links for private circle onboarding"
+      "description": "Server-only circle-scoped invite links managed by circle admins"
     },
     "/entries/{entryId}": {
       "schema": "MediaEntry",
-      "description": "Tracked movies and TV series with episode checklists, ratings, and circle-visible reviews"
+      "description": "Owner-only tracked movies and TV series (cross-member circle views served via verified circle API)"
     },
     "/privateNotes/{noteId}": {
       "schema": "PrivateNote",
-      "description": "Owner-only private notes isolated from other circle members"
+      "description": "Owner-only private notes isolated from all other users"
     },
     "/sharedLists/{listId}": {
       "schema": "SharedList",
-      "description": "Collaborative watchlists shared between circle members"
+      "description": "Collaborative watchlists strictly scoped to members of a single circle"
     },
     "/sharedLists/{listId}/items/{itemId}": {
       "schema": "SharedListItem",
@@ -558,7 +647,7 @@
     },
     "/activity/{activityId}": {
       "schema": "ActivityEvent",
-      "description": "Recent watching, rating, and shared-list events for the circle feed"
+      "description": "Retired legacy top-level activity collection (fully denied to clients)"
     },
     "/notifications/{notificationId}": {
       "schema": "AppNotification",
@@ -570,7 +659,7 @@
     },
     "/followedPeople/{followId}": {
       "schema": "FollowedPerson",
-      "description": "Cast members, directors, and producers followed for upcoming release and streaming alerts"
+      "description": "Owner-only followed cast members, directors, and producers (cross-member circle views served via verified circle API)"
     }
   }
 }

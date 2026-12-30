@@ -10,6 +10,7 @@ import {
 } from "firebase/auth";
 import {
   collection,
+  doc,
   limit,
   onSnapshot,
   orderBy,
@@ -21,6 +22,8 @@ import { auth, db, handleFirestoreError, OperationType } from "@/lib/firebase-cl
 import type {
   ActivityEvent,
   AppNotification,
+  Circle,
+  CircleMemberSummary,
   FollowedPerson,
   MediaEntry,
   PushSubscriptionDoc,
@@ -33,7 +36,12 @@ interface AppContextValue {
   authLoading: boolean;
   profile: UserProfile | null;
   needsInvite: boolean;
-  circleMembers: UserProfile[];
+  circles: Circle[];
+  activeCircleId: string | null;
+  activeCircle: Circle | null;
+  isActiveCircleAdmin: boolean;
+  setActiveCircleId: (circleId: string) => void;
+  circleMembers: CircleMemberSummary[];
   myEntries: MediaEntry[];
   followedPeople: FollowedPerson[];
   sharedLists: SharedList[];
@@ -49,9 +57,13 @@ interface AppContextValue {
   signInWithGoogle: () => Promise<User | null>;
   signOut: () => Promise<void>;
   refreshMembership: () => Promise<void>;
-  redeemInviteCode: (code: string) => Promise<{ ok: boolean; error?: string }>;
+  redeemInviteCode: (
+    code: string
+  ) => Promise<{ ok: boolean; circleId?: string; circleName?: string; error?: string }>;
   getIdToken: () => Promise<string | null>;
 }
+
+const ACTIVE_CIRCLE_STORAGE_KEY = "mt-active-circle";
 
 const AppContext = createContext<AppContextValue | null>(null);
 
@@ -60,7 +72,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [authLoading, setAuthLoading] = useState(true);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [needsInvite, setNeedsInvite] = useState(false);
-  const [circleMembers, setCircleMembers] = useState<UserProfile[]>([]);
+  const [circles, setCircles] = useState<Circle[]>([]);
+  const [activeCircleId, setActiveCircleIdState] = useState<string | null>(null);
   const [myEntries, setMyEntries] = useState<MediaEntry[]>([]);
   const [followedPeople, setFollowedPeople] = useState<FollowedPerson[]>([]);
   const [sharedLists, setSharedLists] = useState<SharedList[]>([]);
@@ -81,6 +94,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       document.documentElement.setAttribute("data-theme", "dark");
     }
 
+    const savedCircleId = window.localStorage.getItem(ACTIVE_CIRCLE_STORAGE_KEY);
+    if (savedCircleId) {
+      setActiveCircleIdState(savedCircleId);
+    }
+
     try {
       const current = new URL(window.location.href);
       if (current.hostname === "127.0.0.1") {
@@ -90,6 +108,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setIsEmbeddedPreview(window.self !== window.top);
     } catch {
       setIsEmbeddedPreview(true);
+    }
+  }, []);
+
+  const setActiveCircleId = useCallback((circleId: string) => {
+    setActiveCircleIdState(circleId);
+    try {
+      window.localStorage.setItem(ACTIVE_CIRCLE_STORAGE_KEY, circleId);
+    } catch {
+      // ignore storage errors
     }
   }, []);
 
@@ -137,7 +164,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (!user) {
         setProfile(null);
         setNeedsInvite(false);
-        setCircleMembers([]);
+        setCircles([]);
         setMyEntries([]);
         setFollowedPeople([]);
         setSharedLists([]);
@@ -153,7 +180,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => unsubscribe();
   }, [checkMembership]);
 
-  // Scoped Firestore realtime listeners: ONLY attach after Firebase Auth AND circle membership resolve
+  // Scoped Firestore realtime listeners: ONLY attach after Firebase Auth AND profile resolve
   useEffect(() => {
     if (!firebaseUser || !profile) {
       return;
@@ -161,18 +188,33 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     const unsubs: Unsubscribe[] = [];
 
+    // Owner-only user profile listener (other users' profiles are isolated per circle)
     unsubs.push(
       onSnapshot(
-        collection(db, "users"),
+        doc(db, "users", firebaseUser.uid),
         (snap) => {
-          const members = snap.docs
-            .map((d) => d.data() as UserProfile)
-            .sort((a, b) => a.displayName.localeCompare(b.displayName));
-          setCircleMembers(members);
-          const self = members.find((m) => m.uid === firebaseUser.uid);
-          if (self) setProfile(self);
+          if (snap.exists()) {
+            setProfile(snap.data() as UserProfile);
+          }
         },
-        (err) => handleFirestoreError(err, OperationType.LIST, "users")
+        (err) => handleFirestoreError(err, OperationType.GET, `users/${firebaseUser.uid}`)
+      )
+    );
+
+    // Circles this user belongs to (strictly scoped via memberIds)
+    unsubs.push(
+      onSnapshot(
+        query(
+          collection(db, "circles"),
+          where("memberIds", "array-contains", firebaseUser.uid)
+        ),
+        (snap) => {
+          const list = snap.docs
+            .map((d) => ({ id: d.id, ...(d.data() as Omit<Circle, "id">) }))
+            .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+          setCircles(list);
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, "circles")
       )
     );
 
@@ -202,20 +244,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           setSharedLists(lists);
         },
         (err) => handleFirestoreError(err, OperationType.LIST, "sharedLists")
-      )
-    );
-
-    unsubs.push(
-      onSnapshot(
-        query(collection(db, "activity"), orderBy("createdAt", "desc"), limit(30)),
-        (snap) => {
-          const events = snap.docs.map((d) => ({
-            id: d.id,
-            ...(d.data() as Omit<ActivityEvent, "id">),
-          }));
-          setRecentActivity(events);
-        },
-        (err) => handleFirestoreError(err, OperationType.LIST, "activity")
       )
     );
 
@@ -275,6 +303,80 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
   }, [firebaseUser, profile?.uid]);
 
+  // Keep activeCircleId synced to a circle the user actually belongs to
+  const activeCircle = useMemo(() => {
+    if (circles.length === 0) return null;
+    if (activeCircleId) {
+      const found = circles.find((c) => c.id === activeCircleId);
+      if (found) return found;
+    }
+    return circles[0];
+  }, [circles, activeCircleId]);
+
+  useEffect(() => {
+    if (activeCircle && activeCircle.id !== activeCircleId) {
+      setActiveCircleId(activeCircle.id);
+    }
+  }, [activeCircle, activeCircleId, setActiveCircleId]);
+
+  const circleMembers = useMemo<CircleMemberSummary[]>(() => {
+    if (!activeCircle) return [];
+    const profiles = activeCircle.memberProfiles || {};
+    return activeCircle.memberIds
+      .map((uid) => profiles[uid])
+      .filter((m): m is CircleMemberSummary => Boolean(m))
+      .sort((a, b) => {
+        if (a.uid === activeCircle.ownerId) return -1;
+        if (b.uid === activeCircle.ownerId) return 1;
+        if (a.role !== b.role) return a.role === "admin" ? -1 : 1;
+        return a.displayName.localeCompare(b.displayName);
+      });
+  }, [activeCircle]);
+
+  const isActiveCircleAdmin = useMemo(() => {
+    if (!activeCircle || !profile) return false;
+    return (
+      activeCircle.ownerId === profile.uid ||
+      activeCircle.adminIds.includes(profile.uid)
+    );
+  }, [activeCircle, profile]);
+
+  // Isolated activity feed strictly scoped to the active circle's subcollection
+  useEffect(() => {
+    if (!firebaseUser || !profile || !activeCircle) {
+      setRecentActivity([]);
+      return;
+    }
+
+    const unsub = onSnapshot(
+      query(
+        collection(db, "circles", activeCircle.id, "activity"),
+        orderBy("createdAt", "desc"),
+        limit(30)
+      ),
+      (snap) => {
+        const events = snap.docs.map((d) => ({
+          id: d.id,
+          ...(d.data() as Omit<ActivityEvent, "id">),
+        }));
+        setRecentActivity(events);
+      },
+      (err) => {
+        if ((err as { code?: string })?.code === "permission-denied") {
+          setRecentActivity([]);
+          return;
+        }
+        handleFirestoreError(
+          err,
+          OperationType.LIST,
+          `circles/${activeCircle.id}/activity`
+        );
+      }
+    );
+
+    return () => unsub();
+  }, [firebaseUser, profile?.uid, activeCircle?.id]);
+
   const signInWithGoogle = useCallback(async (): Promise<User | null> => {
     setSignInError(null);
     const current = new URL(window.location.href);
@@ -324,7 +426,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [checkMembership]);
 
   const redeemInviteCode = useCallback(
-    async (code: string): Promise<{ ok: boolean; error?: string }> => {
+    async (
+      code: string
+    ): Promise<{ ok: boolean; circleId?: string; circleName?: string; error?: string }> => {
       const user = auth.currentUser;
       if (!user) {
         return { ok: false, error: "Please sign in with Google first." };
@@ -341,6 +445,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const data = (await res.json().catch(() => ({}))) as {
         member?: boolean;
         profile?: UserProfile;
+        circleId?: string;
+        circleName?: string;
         error?: string;
       };
       if (!res.ok || !data.profile) {
@@ -348,9 +454,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       setProfile(data.profile);
       setNeedsInvite(false);
-      return { ok: true };
+      if (data.circleId) {
+        setActiveCircleId(data.circleId);
+      }
+      return {
+        ok: true,
+        circleId: data.circleId,
+        circleName: data.circleName,
+      };
     },
-    []
+    [setActiveCircleId]
   );
 
   const getIdToken = useCallback(async () => {
@@ -369,6 +482,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       authLoading,
       profile,
       needsInvite,
+      circles,
+      activeCircleId: activeCircle?.id || null,
+      activeCircle,
+      isActiveCircleAdmin,
+      setActiveCircleId,
       circleMembers,
       myEntries,
       followedPeople,
@@ -393,6 +511,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       authLoading,
       profile,
       needsInvite,
+      circles,
+      activeCircle,
+      isActiveCircleAdmin,
+      setActiveCircleId,
       circleMembers,
       myEntries,
       followedPeople,

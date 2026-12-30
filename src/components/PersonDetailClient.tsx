@@ -17,10 +17,8 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
-import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { useApp } from "@/components/AppProvider";
 import { MediaCard } from "@/components/MediaCard";
-import { db, handleFirestoreError, OperationType } from "@/lib/firebase-client";
 import {
   followOrUpdatePerson,
   toggleFollowedPersonMuted,
@@ -73,9 +71,11 @@ export function PersonDetailClient({ personId }: { personId: number }) {
   const {
     firebaseUser,
     profile,
+    activeCircle,
     myEntries,
     followedPeople,
     signInWithGoogle,
+    getIdToken,
   } = useApp();
 
   const [person, setPerson] = useState<TmdbPersonDetail | null>(null);
@@ -135,29 +135,34 @@ export function PersonDetailClient({ personId }: { personId: number }) {
     };
   }, [personId]);
 
-  // Listen to circle members who also follow this person
+  // Fetch active circle members who also follow this person via isolated server API
   useEffect(() => {
-    if (!firebaseUser || !profile) {
+    if (!firebaseUser || !profile || !activeCircle) {
       setCircleFollowers([]);
       return;
     }
-    const q = query(
-      collection(db, "followedPeople"),
-      where("personId", "==", personId)
-    );
-    const unsub = onSnapshot(
-      q,
-      (snap) => {
-        const list = snap.docs
-          .map((d) => ({ id: d.id, ...(d.data() as Omit<FollowedPerson, "id">) }))
-          .filter((f) => f.ownerId !== profile.uid)
-          .sort((a, b) => a.ownerName.localeCompare(b.ownerName));
-        setCircleFollowers(list);
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, "followedPeople")
-    );
-    return () => unsub();
-  }, [firebaseUser, profile, personId]);
+    let cancelled = false;
+    getIdToken()
+      .then(async (token) => {
+        if (!token || cancelled) return;
+        const res = await fetch(
+          `/api/circles/${encodeURIComponent(activeCircle.id)}/person/${personId}`,
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+        if (!res.ok) return;
+        const data = (await res.json()) as { followers?: FollowedPerson[] };
+        if (!cancelled) {
+          setCircleFollowers(data.followers || []);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) console.warn("Could not load circle followers:", err);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [firebaseUser, profile, activeCircle?.id, personId, getIdToken]);
 
   const entryLookup = useMemo(() => {
     const map = new Map<string, (typeof myEntries)[number]>();
@@ -352,7 +357,7 @@ export function PersonDetailClient({ personId }: { personId: number }) {
             )}
             {circleFollowers.length > 0 && (
               <span className="status-badge tone-sky">
-                <Users size={12} /> Followed by{" "}
+                <Users size={12} /> Followed in {activeCircle?.name || "your circle"} by{" "}
                 {circleFollowers
                   .slice(0, 3)
                   .map((f) => f.ownerName)

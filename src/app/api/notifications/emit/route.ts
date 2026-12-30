@@ -1,14 +1,21 @@
 import { NextResponse } from "next/server";
 import { AuthError, getAdminDb, verifyRequestAuth } from "@/lib/firebase-admin";
 import { dispatchNotification } from "@/lib/notifications-server";
-import type { MediaEntry, MediaType, SharedList, UserProfile } from "@/lib/types";
+import { entryDocId } from "@/lib/tracking";
+import type {
+  MediaEntry,
+  MediaType,
+  SharedList,
+  SharedListItem,
+  UserProfile,
+} from "@/lib/types";
 
 type EmitPayload =
   | {
       type: "friend_review";
       tmdbId: number;
       mediaType: MediaType;
-      title: string;
+      title?: string;
       posterPath?: string;
       rating?: number | null;
       hasNote?: boolean;
@@ -18,13 +25,17 @@ type EmitPayload =
       listId: string;
       tmdbId: number;
       mediaType: MediaType;
-      title: string;
+      title?: string;
       posterPath?: string;
     }
   | {
       type: "shared_list_created";
       listId: string;
     };
+
+function isValidTmdbId(val: number): boolean {
+  return Number.isInteger(val) && val > 0 && val <= 999999999;
+}
 
 export async function POST(request: Request) {
   try {
@@ -41,12 +52,56 @@ export async function POST(request: Request) {
     if (body.type === "friend_review") {
       const tmdbId = Number(body.tmdbId);
       const mediaType = body.mediaType;
-      const title = (body.title || "").trim().slice(0, 200);
-      if (!Number.isFinite(tmdbId) || (mediaType !== "movie" && mediaType !== "tv") || !title) {
-        return NextResponse.json({ error: "Invalid review notification payload" }, { status: 400 });
+      if (!isValidTmdbId(tmdbId) || (mediaType !== "movie" && mediaType !== "tv")) {
+        return NextResponse.json(
+          { error: "Invalid review notification payload" },
+          { status: 400 }
+        );
       }
 
-      // Spoiler-safe: notify only circle members who have ALREADY marked this title Watched (and not muted)
+      // Verify the actor's own entry actually exists in Firestore and source canonical fields
+      const actorEntrySnap = await db
+        .collection("entries")
+        .doc(entryDocId(actor.uid, mediaType, tmdbId))
+        .get();
+      if (!actorEntrySnap.exists) {
+        return NextResponse.json({ error: "Review entry not found" }, { status: 404 });
+      }
+      const actorEntry = actorEntrySnap.data() as Omit<MediaEntry, "id">;
+      const title = (actorEntry.title || "").trim().slice(0, 200);
+      const posterPath =
+        typeof actorEntry.posterPath === "string" ? actorEntry.posterPath.slice(0, 300) : "";
+      const rating =
+        typeof actorEntry.rating === "number" &&
+        Number.isFinite(actorEntry.rating) &&
+        actorEntry.rating >= 0.5 &&
+        actorEntry.rating <= 10
+          ? actorEntry.rating
+          : null;
+      const hasNote = Boolean(actorEntry.publicNote && actorEntry.publicNote.trim().length > 0);
+
+      if (!title) {
+        return NextResponse.json({ error: "Entry title is missing" }, { status: 400 });
+      }
+
+      // Circle-isolated & spoiler-safe: notify ONLY users who share at least one circle
+      // with the actor AND have already marked this title Watched (and not muted).
+      const actorCirclesSnap = await db
+        .collection("circles")
+        .where("memberIds", "array-contains", actor.uid)
+        .get();
+      const sharedCircleUids = new Set<string>();
+      for (const cDoc of actorCirclesSnap.docs) {
+        const memberIds = (cDoc.data().memberIds as string[]) || [];
+        for (const uid of memberIds) {
+          if (uid !== actor.uid) sharedCircleUids.add(uid);
+        }
+      }
+
+      if (sharedCircleUids.size === 0) {
+        return NextResponse.json({ notified: 0 });
+      }
+
       const matchingEntries = await db
         .collection("entries")
         .where("tmdbId", "==", tmdbId)
@@ -54,11 +109,8 @@ export async function POST(request: Request) {
         .where("status", "==", "watched")
         .get();
 
-      const ratingPart =
-        typeof body.rating === "number" && body.rating > 0
-          ? `rated it ${body.rating.toFixed(1)}/10`
-          : "";
-      const notePart = body.hasNote ? "posted a review" : "";
+      const ratingPart = rating !== null ? `rated it ${rating.toFixed(1)}/10` : "";
+      const notePart = hasNote ? "posted a review" : "";
       const verb =
         ratingPart && notePart
           ? `${ratingPart} and ${notePart}`
@@ -68,14 +120,22 @@ export async function POST(request: Request) {
       await Promise.all(
         matchingEntries.docs.map(async (docSnap) => {
           const entry = docSnap.data() as MediaEntry;
-          if (entry.ownerId === actor.uid || entry.muted) return;
+          if (
+            entry.ownerId === actor.uid ||
+            entry.muted ||
+            !sharedCircleUids.has(entry.ownerId)
+          ) {
+            return;
+          }
+          const safeEntryPoster =
+            typeof entry.posterPath === "string" ? entry.posterPath.slice(0, 300) : "";
           const res = await dispatchNotification({
             recipientId: entry.ownerId,
             category: "friend_review",
             title: `${actor.displayName} on ${title}`,
             body: `${actor.displayName} ${verb} for ${title}.`,
             url: `/title/${mediaType}/${tmdbId}`,
-            posterPath: body.posterPath || entry.posterPath || "",
+            posterPath: posterPath || safeEntryPoster,
             actorName: actor.displayName,
             tmdbId,
             mediaType,
@@ -87,26 +147,57 @@ export async function POST(request: Request) {
       return NextResponse.json({ notified });
     }
 
-    if (body.type === "shared_list_added_item" && body.listId) {
-      const listSnap = await db.collection("sharedLists").doc(body.listId).get();
+    if (body.type === "shared_list_added_item" && typeof body.listId === "string" && body.listId) {
+      const tmdbId = Number(body.tmdbId);
+      const mediaType = body.mediaType;
+      if (!isValidTmdbId(tmdbId) || (mediaType !== "movie" && mediaType !== "tv")) {
+        return NextResponse.json(
+          { error: "Invalid shared list item payload" },
+          { status: 400 }
+        );
+      }
+
+      const listRef = db.collection("sharedLists").doc(body.listId);
+      const itemRef = listRef.collection("items").doc(`${mediaType}_${tmdbId}`);
+      const [listSnap, itemSnap] = await Promise.all([listRef.get(), itemRef.get()]);
+
       if (!listSnap.exists) {
         return NextResponse.json({ error: "Shared list not found" }, { status: 404 });
       }
+      if (!itemSnap.exists) {
+        return NextResponse.json({ error: "Shared list item not found" }, { status: 404 });
+      }
+
       const list = listSnap.data() as SharedList;
       if (!list.memberIds.includes(actor.uid)) {
         return NextResponse.json({ error: "Not a member of this shared list" }, { status: 403 });
       }
-      const title = (body.title || "").trim().slice(0, 200);
-      const tmdbId = Number(body.tmdbId);
-      const mediaType = body.mediaType;
-      if (!title || !Number.isFinite(tmdbId) || (mediaType !== "movie" && mediaType !== "tv")) {
-        return NextResponse.json({ error: "Invalid shared list item payload" }, { status: 400 });
+      if (!list.circleId || !/^[a-zA-Z0-9_-]{1,128}$/.test(list.circleId)) {
+        return NextResponse.json(
+          { error: "Shared list is missing a valid circle scope" },
+          { status: 403 }
+        );
       }
+
+      const circleSnap = await db.collection("circles").doc(list.circleId).get();
+      if (!circleSnap.exists) {
+        return NextResponse.json({ error: "Parent circle not found" }, { status: 404 });
+      }
+      const circleMembers = (circleSnap.data()?.memberIds as string[]) || [];
+      if (!circleMembers.includes(actor.uid)) {
+        return NextResponse.json({ error: "Not a member of this list's circle" }, { status: 403 });
+      }
+      const circleMemberSet = new Set(circleMembers);
+
+      const storedItem = itemSnap.data() as Omit<SharedListItem, "id">;
+      const title = (storedItem.title || "").trim().slice(0, 200);
+      const posterPath =
+        typeof storedItem.posterPath === "string" ? storedItem.posterPath.slice(0, 300) : "";
 
       let notified = 0;
       await Promise.all(
         list.memberIds
-          .filter((uid) => uid !== actor.uid)
+          .filter((uid) => uid !== actor.uid && circleMemberSet.has(uid))
           .map(async (uid) => {
             const res = await dispatchNotification({
               recipientId: uid,
@@ -114,7 +205,7 @@ export async function POST(request: Request) {
               title: `Added to ${list.name}`,
               body: `${actor.displayName} added "${title}" to ${list.name}.`,
               url: `/lists/${listSnap.id}`,
-              posterPath: body.posterPath || "",
+              posterPath,
               actorName: actor.displayName,
               tmdbId,
               mediaType,
@@ -125,20 +216,39 @@ export async function POST(request: Request) {
       return NextResponse.json({ notified });
     }
 
-    if (body.type === "shared_list_created" && body.listId) {
+    if (body.type === "shared_list_created" && typeof body.listId === "string" && body.listId) {
       const listSnap = await db.collection("sharedLists").doc(body.listId).get();
       if (!listSnap.exists) {
         return NextResponse.json({ error: "Shared list not found" }, { status: 404 });
       }
       const list = listSnap.data() as SharedList;
       if (list.ownerId !== actor.uid) {
-        return NextResponse.json({ error: "Only the list creator can notify on creation" }, { status: 403 });
+        return NextResponse.json(
+          { error: "Only the list creator can notify on creation" },
+          { status: 403 }
+        );
       }
+      if (!list.circleId || !/^[a-zA-Z0-9_-]{1,128}$/.test(list.circleId)) {
+        return NextResponse.json(
+          { error: "Shared list is missing a valid circle scope" },
+          { status: 403 }
+        );
+      }
+
+      const circleSnap = await db.collection("circles").doc(list.circleId).get();
+      if (!circleSnap.exists) {
+        return NextResponse.json({ error: "Parent circle not found" }, { status: 404 });
+      }
+      const circleMembers = (circleSnap.data()?.memberIds as string[]) || [];
+      if (!circleMembers.includes(actor.uid)) {
+        return NextResponse.json({ error: "Not a member of this list's circle" }, { status: 403 });
+      }
+      const circleMemberSet = new Set(circleMembers);
 
       let notified = 0;
       await Promise.all(
         list.memberIds
-          .filter((uid) => uid !== actor.uid)
+          .filter((uid) => uid !== actor.uid && circleMemberSet.has(uid))
           .map(async (uid) => {
             const res = await dispatchNotification({
               recipientId: uid,

@@ -20,10 +20,8 @@ import {
   Tv,
   Users,
 } from "lucide-react";
-import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { useApp } from "@/components/AppProvider";
 import { MediaCard } from "@/components/MediaCard";
-import { db, handleFirestoreError, OperationType } from "@/lib/firebase-client";
 import {
   addItemToSharedList,
   emitCircleNotification,
@@ -65,9 +63,11 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
   const {
     firebaseUser,
     profile,
+    activeCircle,
     myEntries,
     sharedLists,
     signInWithGoogle,
+    getIdToken,
   } = useApp();
 
   const [detail, setDetail] = useState<TmdbTitleDetail | null>(null);
@@ -194,30 +194,34 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
     }
   }, [myEntry?.id, myEntry?.rating, myEntry?.watchedAt, myEntry?.publicNote, myEntry?.hasPrivateNote, profile, mediaType, tmdbId]);
 
-  // Listen to circle members' entries on this title
+  // Fetch active circle members' entries on this title via isolated server API
   useEffect(() => {
-    if (!firebaseUser || !profile) {
+    if (!firebaseUser || !profile || !activeCircle) {
       setCircleEntries([]);
       return;
     }
-    const q = query(
-      collection(db, "entries"),
-      where("tmdbId", "==", tmdbId),
-      where("mediaType", "==", mediaType)
-    );
-    const unsub = onSnapshot(
-      q,
-      (snap) => {
-        const items = snap.docs
-          .map((d) => ({ id: d.id, ...(d.data() as Omit<MediaEntry, "id">) }))
-          .filter((e) => e.ownerId !== profile.uid)
-          .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-        setCircleEntries(items);
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, "entries")
-    );
-    return () => unsub();
-  }, [firebaseUser, profile, tmdbId, mediaType]);
+    let cancelled = false;
+    getIdToken()
+      .then(async (token) => {
+        if (!token || cancelled) return;
+        const res = await fetch(
+          `/api/circles/${encodeURIComponent(activeCircle.id)}/title/${mediaType}/${tmdbId}`,
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+        if (!res.ok) return;
+        const data = (await res.json()) as { entries?: MediaEntry[] };
+        if (!cancelled) {
+          setCircleEntries(data.entries || []);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) console.warn("Could not load circle entries:", err);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [firebaseUser, profile, activeCircle?.id, tmdbId, mediaType, getIdToken]);
 
   const ensureSignedInProfile = async (): Promise<boolean> => {
     if (!firebaseUser) {
@@ -480,6 +484,7 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
     await addItemToSharedList({
       listId: list.id,
       listName: list.name,
+      circleId: list.circleId,
       profile,
       tmdbId: detail.tmdbId,
       mediaType: detail.mediaType,
@@ -1146,15 +1151,19 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
           {/* Friends Activity & Reviews on this Title */}
           <section className="surface-card stack-sm">
             <h2 style={{ fontSize: "1.1rem", display: "inline-flex", alignItems: "center", gap: 8 }}>
-              <Users size={17} /> In Your Circle
+              <Users size={17} /> {activeCircle ? `In "${activeCircle.name}"` : "In Your Circle"}
             </h2>
             {!profile ? (
               <p className="muted" style={{ margin: 0, fontSize: "0.88rem" }}>
                 Sign in to see how your friends rated and reviewed this title.
               </p>
+            ) : !activeCircle ? (
+              <p className="muted" style={{ margin: 0, fontSize: "0.88rem" }}>
+                Join or create a circle to compare ratings and reviews with friends.
+              </p>
             ) : circleEntries.length === 0 ? (
               <p className="muted" style={{ margin: 0, fontSize: "0.88rem" }}>
-                No one else in your circle has logged this title yet.
+                No one else in &ldquo;{activeCircle.name}&rdquo; has logged this title yet.
               </p>
             ) : (
               <div className="stack-sm">

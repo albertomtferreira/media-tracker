@@ -59,6 +59,7 @@ export default function HomePage() {
     firebaseUser,
     authLoading,
     profile,
+    activeCircle,
     myEntries,
     followedPeople,
     recentActivity,
@@ -504,18 +505,28 @@ export default function HomePage() {
         <aside className="section-block">
           <div className="section-head">
             <h2>
-              <Activity size={18} /> Circle Activity
+              <Activity size={18} /> {activeCircle ? `${activeCircle.name} Activity` : "Circle Activity"}
             </h2>
             <Link href="/circle" className="section-link">
-              Members
+              {activeCircle ? "Manage" : "Circles"}
             </Link>
           </div>
 
-          {recentActivity.length === 0 ? (
+          {!activeCircle ? (
+            <div className="surface-card stack-sm">
+              <p className="muted" style={{ margin: 0, fontSize: "0.88rem" }}>
+                You&apos;re not in any circle right now. Create a circle or redeem an invite code to
+                share watch activity with friends.
+              </p>
+              <Link href="/circle" className="btn btn-primary btn-sm" style={{ alignSelf: "flex-start" }}>
+                Manage Circles
+              </Link>
+            </div>
+          ) : recentActivity.length === 0 ? (
             <div className="surface-card">
               <p className="muted" style={{ margin: 0, fontSize: "0.88rem" }}>
-                Activity from you and your friends will appear here as you log movies, episodes,
-                ratings, and shared lists.
+                Activity from you and friends in <strong>{activeCircle.name}</strong> will appear
+                here as you log movies, episodes, ratings, and shared lists.
               </p>
             </div>
           ) : (

@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import { AuthError, getAdminDb, verifyRequestAuth } from "@/lib/firebase-admin";
 import { dispatchNotification } from "@/lib/notifications-server";
-import type { CircleInvite, UserProfile } from "@/lib/types";
+import type {
+  Circle,
+  CircleInvite,
+  CircleMemberSummary,
+  UserProfile,
+} from "@/lib/types";
 
 export async function POST(request: Request) {
   try {
@@ -26,14 +31,6 @@ export async function POST(request: Request) {
         tx.get(inviteRef),
       ]);
 
-      if (userSnap.exists) {
-        return {
-          ok: true as const,
-          profile: userSnap.data() as UserProfile,
-          isNewMember: false,
-        };
-      }
-
       if (!inviteSnap.exists) {
         return { ok: false as const, status: 404, error: "Invite link not found." };
       }
@@ -52,52 +49,142 @@ export async function POST(request: Request) {
           error: "This invite link has reached its maximum uses.",
         };
       }
+      if (!invite.circleId) {
+        return {
+          ok: false as const,
+          status: 400,
+          error: "This invite is not linked to a circle.",
+        };
+      }
+
+      const circleRef = db.collection("circles").doc(invite.circleId);
+      const circleSnap = await tx.get(circleRef);
+      if (!circleSnap.exists) {
+        return { ok: false as const, status: 404, error: "Target circle no longer exists." };
+      }
+
+      const circle = { id: circleSnap.id, ...(circleSnap.data() as Omit<Circle, "id">) };
+      const existingProfile = userSnap.exists ? (userSnap.data() as UserProfile) : null;
+
+      // Already a member of this specific circle
+      if (existingProfile && circle.memberIds.includes(decoded.uid)) {
+        return {
+          ok: true as const,
+          profile: existingProfile,
+          circle,
+          joinedNewly: false,
+        };
+      }
+
+      if (existingProfile && (existingProfile.circleIds || []).length >= 20) {
+        return {
+          ok: false as const,
+          status: 400,
+          error: "You have reached the maximum of 20 circles.",
+        };
+      }
+
+      if (circle.memberIds.length >= (circle.maxMembers || 15)) {
+        return {
+          ok: false as const,
+          status: 403,
+          error: `"${circle.name}" is currently full (${circle.memberIds.length}/${circle.maxMembers} members). Ask a circle admin to increase the circle size.`,
+        };
+      }
 
       const now = new Date().toISOString();
-      const profile: UserProfile = {
+      const displayName =
+        existingProfile?.displayName ||
+        (decoded.name || decoded.email?.split("@")[0] || "Member").slice(0, 80);
+      const photoURL =
+        existingProfile?.photoURL ?? (decoded.picture ? decoded.picture.slice(0, 500) : "");
+      const region = existingProfile?.region || "GB";
+
+      const memberSummary: CircleMemberSummary = {
         uid: decoded.uid,
-        displayName: (decoded.name || decoded.email?.split("@")[0] || "Member").slice(0, 80),
-        photoURL: decoded.picture ? decoded.picture.slice(0, 500) : "",
+        displayName,
+        photoURL,
         role: "member",
-        region: "GB",
-        createdAt: now,
-        updatedAt: now,
+        region,
+        joinedAt: now,
       };
-      const privateRef = db.collection("users_private").doc(decoded.uid);
+
+      const nextCircleIds = Array.from(
+        new Set([...(existingProfile?.circleIds || []), circle.id])
+      );
+      const nextMemberIds = Array.from(new Set([...circle.memberIds, decoded.uid]));
+
+      let finalProfile: UserProfile;
+      if (existingProfile) {
+        finalProfile = {
+          ...existingProfile,
+          circleIds: nextCircleIds,
+          updatedAt: now,
+        };
+        tx.update(userRef, { circleIds: nextCircleIds, updatedAt: now });
+      } else {
+        finalProfile = {
+          uid: decoded.uid,
+          displayName,
+          photoURL,
+          role: "member",
+          region,
+          circleIds: nextCircleIds,
+          createdAt: now,
+          updatedAt: now,
+        };
+        const privateRef = db.collection("users_private").doc(decoded.uid);
+        tx.set(userRef, finalProfile);
+        tx.set(privateRef, {
+          uid: decoded.uid,
+          email: (decoded.email || "").slice(0, 200),
+          inviteCodeUsed: code,
+          updatedAt: now,
+        });
+      }
 
       tx.update(inviteRef, { usedCount: invite.usedCount + 1 });
-      tx.set(userRef, profile);
-      tx.set(privateRef, {
-        uid: decoded.uid,
-        email: (decoded.email || "").slice(0, 200),
-        inviteCodeUsed: code,
+      tx.update(circleRef, {
+        memberIds: nextMemberIds,
+        [`memberProfiles.${decoded.uid}`]: memberSummary,
         updatedAt: now,
       });
 
-      return { ok: true as const, profile, isNewMember: true };
+      return {
+        ok: true as const,
+        profile: finalProfile,
+        circle: { ...circle, memberIds: nextMemberIds },
+        joinedNewly: true,
+      };
     });
 
     if (!outcome.ok) {
       return NextResponse.json({ error: outcome.error }, { status: outcome.status });
     }
 
-    if (outcome.isNewMember) {
-      const adminsSnap = await db.collection("users").where("role", "==", "admin").get();
+    if (outcome.joinedNewly) {
       await Promise.all(
-        adminsSnap.docs.map((adminDoc) =>
-          dispatchNotification({
-            recipientId: adminDoc.id,
-            category: "invite",
-            title: `${outcome.profile.displayName} joined your circle`,
-            body: `${outcome.profile.displayName} redeemed invite code ${code}.`,
-            url: "/circle",
-            actorName: outcome.profile.displayName,
-          })
-        )
+        outcome.circle.adminIds
+          .filter((adminUid) => adminUid !== decoded.uid)
+          .map((adminUid) =>
+            dispatchNotification({
+              recipientId: adminUid,
+              category: "invite",
+              title: `${outcome.profile.displayName} joined ${outcome.circle.name}`,
+              body: `${outcome.profile.displayName} redeemed invite code ${code} to join "${outcome.circle.name}".`,
+              url: "/circle",
+              actorName: outcome.profile.displayName,
+            })
+          )
       );
     }
 
-    return NextResponse.json({ member: true, profile: outcome.profile });
+    return NextResponse.json({
+      member: true,
+      profile: outcome.profile,
+      circleId: outcome.circle.id,
+      circleName: outcome.circle.name,
+    });
   } catch (err) {
     if (err instanceof AuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });

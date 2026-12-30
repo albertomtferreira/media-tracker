@@ -15,6 +15,7 @@ import { followPersonDocId } from "./person-tracking";
 import { entryDocId, todayIsoDate } from "./tracking";
 import type {
   ActivityAction,
+  Circle,
   FollowedPerson,
   MediaEntry,
   MediaType,
@@ -77,25 +78,31 @@ export async function logActivity(params: {
   rating?: number | null;
   episodeLabel?: string;
   listName?: string;
+  circleId?: string;
 }) {
-  const path = "activity";
   try {
-    await addDoc(collection(db, path), {
-      actorId: params.profile.uid,
-      actorName: params.profile.displayName,
-      actorPhotoURL: params.profile.photoURL || "",
-      action: params.action,
-      tmdbId: params.tmdbId,
-      mediaType: params.mediaType,
-      title: params.title.slice(0, 200),
-      posterPath: params.posterPath || "",
-      ...(typeof params.rating === "number" ? { rating: params.rating } : {}),
-      ...(params.episodeLabel ? { episodeLabel: params.episodeLabel.slice(0, 40) } : {}),
-      ...(params.listName ? { listName: params.listName.slice(0, 100) } : {}),
-      createdAt: new Date().toISOString(),
+    const token = await auth.currentUser?.getIdToken();
+    if (!token) return;
+    await fetch("/api/circle/activity", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        action: params.action,
+        tmdbId: params.tmdbId,
+        mediaType: params.mediaType,
+        title: params.title.slice(0, 200),
+        posterPath: params.posterPath || "",
+        ...(typeof params.rating === "number" ? { rating: params.rating } : {}),
+        ...(params.episodeLabel ? { episodeLabel: params.episodeLabel.slice(0, 40) } : {}),
+        ...(params.listName ? { listName: params.listName.slice(0, 100) } : {}),
+        ...(params.circleId ? { circleId: params.circleId } : {}),
+      }),
     });
   } catch (err) {
-    handleFirestoreError(err, OperationType.CREATE, path);
+    console.warn("Activity log skipped:", err);
   }
 }
 
@@ -136,6 +143,22 @@ export async function saveMediaEntry(params: {
         (params.status === "watched" || params.status === "caught_up"
           ? todayIsoDate()
           : "");
+
+  const entryRef = doc(db, "entries", docId);
+  let preservedCreatedAt = params.existing?.createdAt;
+  if (!preservedCreatedAt) {
+    try {
+      const existingSnap = await getDoc(entryRef);
+      if (existingSnap.exists()) {
+        const existingCreated = existingSnap.data()?.createdAt;
+        if (typeof existingCreated === "string" && existingCreated.length > 0) {
+          preservedCreatedAt = existingCreated;
+        }
+      }
+    } catch {
+      // Ignore pre-read error; write path handles authorization
+    }
+  }
 
   const payload: Record<string, unknown> = {
     ownerId: params.profile.uid,
@@ -180,12 +203,12 @@ export async function saveMediaEntry(params: {
         ? params.nextEpisode
         : params.existing?.nextEpisode ?? null,
     muted: params.muted !== undefined ? params.muted : Boolean(params.existing?.muted),
-    createdAt: params.existing?.createdAt || now,
+    createdAt: preservedCreatedAt || now,
     updatedAt: now,
   };
 
   try {
-    await setDoc(doc(db, "entries", docId), payload, { merge: true });
+    await setDoc(entryRef, payload, { merge: true });
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
   }
@@ -274,7 +297,7 @@ export async function savePrivateNote(params: {
 }
 
 export async function updateUserPreferences(
-  uid: string,
+  _uid: string,
   updates: {
     displayName?: string;
     region?: string;
@@ -282,34 +305,27 @@ export async function updateUserPreferences(
     notificationPrefs?: NotificationPrefs;
   }
 ) {
-  const path = `users/${uid}`;
-  const payload: Record<string, unknown> = {
-    updatedAt: new Date().toISOString(),
-  };
-  if (updates.displayName) {
-    payload.displayName = updates.displayName.trim().slice(0, 80);
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) {
+    throw new Error("Please sign in first.");
   }
-  if (updates.region) {
-    payload.region = updates.region.toUpperCase().slice(0, 2);
-  }
-  if (updates.streamingServiceIds !== undefined) {
-    payload.streamingServiceIds = Array.from(
-      new Set(updates.streamingServiceIds.filter((n) => Number.isInteger(n) && n > 0))
-    ).slice(0, 40);
-  }
-  if (updates.notificationPrefs !== undefined) {
-    payload.notificationPrefs = updates.notificationPrefs;
-  }
-
-  try {
-    await updateDoc(doc(db, "users", uid), payload);
-  } catch (err) {
-    handleFirestoreError(err, OperationType.UPDATE, path);
+  const res = await fetch("/api/circle/profile", {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(updates),
+  });
+  if (!res.ok) {
+    const data = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(data.error || "Failed to save profile preferences.");
   }
 }
 
 export async function createSharedList(params: {
   profile: UserProfile;
+  circleId: string;
   name: string;
   description?: string;
   memberIds: string[];
@@ -319,6 +335,7 @@ export async function createSharedList(params: {
   const uniqueMembers = Array.from(new Set([params.profile.uid, ...params.memberIds]));
   try {
     const ref = await addDoc(collection(db, path), {
+      circleId: params.circleId,
       name: params.name.trim().slice(0, 100),
       description: (params.description || "").trim().slice(0, 500),
       ownerId: params.profile.uid,
@@ -359,6 +376,7 @@ export async function deleteSharedList(listId: string) {
 export async function addItemToSharedList(params: {
   listId: string;
   listName: string;
+  circleId?: string;
   profile: UserProfile;
   tmdbId: number;
   mediaType: MediaType;
@@ -413,6 +431,7 @@ export async function addItemToSharedList(params: {
       title: params.title,
       posterPath: params.posterPath,
       listName: params.listName,
+      ...(params.circleId ? { circleId: params.circleId } : {}),
     });
     void emitCircleNotification({
       type: "shared_list_added_item",
@@ -529,4 +548,117 @@ export async function unfollowPerson(uid: string, personId: number) {
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, path);
   }
+}
+
+export async function createCircle(params: {
+  name: string;
+  description?: string;
+  maxMembers?: number;
+}): Promise<{ ok: boolean; circle?: Circle; error?: string }> {
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) return { ok: false, error: "Please sign in first." };
+  const res = await fetch("/api/circles", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(params),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    circle?: Circle;
+    error?: string;
+  };
+  if (!res.ok || !data.circle) {
+    return { ok: false, error: data.error || "Failed to create circle." };
+  }
+  return { ok: true, circle: data.circle };
+}
+
+export async function updateCircleSettings(
+  circleId: string,
+  updates: { name?: string; description?: string; maxMembers?: number }
+): Promise<{ ok: boolean; circle?: Circle; error?: string }> {
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) return { ok: false, error: "Please sign in first." };
+  const res = await fetch(`/api/circles/${encodeURIComponent(circleId)}`, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(updates),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    circle?: Circle;
+    error?: string;
+  };
+  if (!res.ok || !data.circle) {
+    return { ok: false, error: data.error || "Failed to update circle settings." };
+  }
+  return { ok: true, circle: data.circle };
+}
+
+export async function deleteCircle(
+  circleId: string
+): Promise<{ ok: boolean; error?: string }> {
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) return { ok: false, error: "Please sign in first." };
+  const res = await fetch(`/api/circles/${encodeURIComponent(circleId)}`, {
+    method: "DELETE",
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+  const data = (await res.json().catch(() => ({}))) as { error?: string };
+  if (!res.ok) {
+    return { ok: false, error: data.error || "Failed to delete circle." };
+  }
+  return { ok: true };
+}
+
+export async function updateCircleMemberRole(
+  circleId: string,
+  targetUid: string,
+  action: "promote" | "demote"
+): Promise<{ ok: boolean; error?: string }> {
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) return { ok: false, error: "Please sign in first." };
+  const res = await fetch(`/api/circles/${encodeURIComponent(circleId)}/members`, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ targetUid, action }),
+  });
+  const data = (await res.json().catch(() => ({}))) as { error?: string };
+  if (!res.ok) {
+    return { ok: false, error: data.error || "Failed to update member role." };
+  }
+  return { ok: true };
+}
+
+export async function removeOrLeaveCircle(
+  circleId: string,
+  targetUid: string
+): Promise<{ ok: boolean; error?: string }> {
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) return { ok: false, error: "Please sign in first." };
+  const res = await fetch(
+    `/api/circles/${encodeURIComponent(circleId)}/members?uid=${encodeURIComponent(targetUid)}`,
+    {
+      method: "DELETE",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ targetUid }),
+    }
+  );
+  const data = (await res.json().catch(() => ({}))) as { error?: string };
+  if (!res.ok) {
+    return { ok: false, error: data.error || "Failed to remove member from circle." };
+  }
+  return { ok: true };
 }

@@ -1,33 +1,41 @@
 import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import { AuthError, getAdminDb, verifyRequestAuth } from "@/lib/firebase-admin";
-import type { CircleInvite, UserProfile } from "@/lib/types";
+import type { Circle, CircleInvite } from "@/lib/types";
 
-async function requireAdmin(uid: string) {
+async function requireCircleAdmin(uid: string, circleId: string) {
   const db = getAdminDb();
-  const snap = await db.collection("users").doc(uid).get();
+  const snap = await db.collection("circles").doc(circleId).get();
   if (!snap.exists) {
-    throw new AuthError("Not a circle member", 403);
+    throw new AuthError("Circle not found", 404);
   }
-  const profile = snap.data() as UserProfile;
-  if (profile.role !== "admin") {
-    throw new AuthError("Only circle admins can manage invites", 403);
+  const circle = { id: snap.id, ...(snap.data() as Omit<Circle, "id">) };
+  if (!circle.adminIds.includes(uid)) {
+    throw new AuthError("Only admins of this circle can manage its invites", 403);
   }
-  return { db, profile };
+  return { db, circle };
 }
 
 export async function GET(request: Request) {
   try {
     const decoded = await verifyRequestAuth(request);
-    const { db } = await requireAdmin(decoded.uid);
+    const { searchParams } = new URL(request.url);
+    const circleId = (searchParams.get("circleId") || "").trim();
+    if (!circleId) {
+      return NextResponse.json({ error: "Missing circleId" }, { status: 400 });
+    }
 
+    const { db } = await requireCircleAdmin(decoded.uid, circleId);
     const snaps = await db
       .collection("invites")
-      .orderBy("createdAt", "desc")
+      .where("circleId", "==", circleId)
       .limit(50)
       .get();
 
-    const invites = snaps.docs.map((d) => d.data() as CircleInvite);
+    const invites = snaps.docs
+      .map((d) => d.data() as CircleInvite)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
     return NextResponse.json({ invites });
   } catch (err) {
     if (err instanceof AuthError) {
@@ -41,13 +49,19 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const decoded = await verifyRequestAuth(request);
-    const { db } = await requireAdmin(decoded.uid);
-
     const body = (await request.json().catch(() => ({}))) as {
+      circleId?: string;
       label?: string;
       maxUses?: number;
       expiresInDays?: number | null;
     };
+
+    const circleId = (body.circleId || "").trim();
+    if (!circleId) {
+      return NextResponse.json({ error: "Missing circleId" }, { status: 400 });
+    }
+
+    const { db, circle } = await requireCircleAdmin(decoded.uid, circleId);
 
     const label = (body.label || "").trim().slice(0, 80);
     const maxUses = Math.min(100, Math.max(1, Number(body.maxUses) || 5));
@@ -62,8 +76,10 @@ export async function POST(request: Request) {
     const code = randomBytes(9).toString("base64url");
     const invite: CircleInvite = {
       code,
+      circleId: circle.id,
+      circleName: circle.name,
       createdBy: decoded.uid,
-      label: label || "Friends & Family",
+      label: label || circle.name,
       maxUses,
       usedCount: 0,
       revoked: false,
@@ -85,7 +101,6 @@ export async function POST(request: Request) {
 export async function DELETE(request: Request) {
   try {
     const decoded = await verifyRequestAuth(request);
-    const { db } = await requireAdmin(decoded.uid);
     const { searchParams } = new URL(request.url);
     const code = (searchParams.get("code") || "").trim();
 
@@ -93,11 +108,17 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: "Missing invite code" }, { status: 400 });
     }
 
+    const db = getAdminDb();
     const ref = db.collection("invites").doc(code);
     const snap = await ref.get();
     if (!snap.exists) {
       return NextResponse.json({ error: "Invite not found" }, { status: 404 });
     }
+    const invite = snap.data() as CircleInvite;
+    if (!invite.circleId || !invite.circleId.trim()) {
+      return NextResponse.json({ error: "Invite is not linked to a circle" }, { status: 400 });
+    }
+    await requireCircleAdmin(decoded.uid, invite.circleId);
 
     await ref.update({ revoked: true });
     return NextResponse.json({ revoked: true, code });

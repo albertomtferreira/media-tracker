@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { ListChecks, Plus, Users, X } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
@@ -11,6 +11,8 @@ export default function SharedListsPage() {
     firebaseUser,
     authLoading,
     profile,
+    circles,
+    activeCircle,
     circleMembers,
     sharedLists,
     signInWithGoogle,
@@ -21,8 +23,20 @@ export default function SharedListsPage() {
   const [description, setDescription] = useState("");
   const [selectedMembers, setSelectedMembers] = useState<string[]>([]);
   const [creating, setCreating] = useState(false);
+  const [scopeFilter, setScopeFilter] = useState<"active" | "all">("active");
 
   const otherMembers = circleMembers.filter((m) => m.uid !== profile?.uid);
+
+  const circlesById = useMemo(() => {
+    const map = new Map<string, (typeof circles)[number]>();
+    for (const c of circles) map.set(c.id, c);
+    return map;
+  }, [circles]);
+
+  const displayedLists = useMemo(() => {
+    if (scopeFilter === "all" || !activeCircle) return sharedLists;
+    return sharedLists.filter((l) => l.circleId === activeCircle.id);
+  }, [sharedLists, scopeFilter, activeCircle]);
 
   const toggleMember = (uid: string) => {
     setSelectedMembers((prev) =>
@@ -32,11 +46,12 @@ export default function SharedListsPage() {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!profile || !name.trim()) return;
+    if (!profile || !activeCircle || !name.trim()) return;
     setCreating(true);
     try {
       await createSharedList({
         profile,
+        circleId: activeCircle.id,
         name,
         description,
         memberIds: selectedMembers,
@@ -68,32 +83,63 @@ export default function SharedListsPage() {
   }
 
   return (
-    <div>
+    <div className="stack-md">
       <div className="page-header">
         <div>
           <h1>Shared Watchlists</h1>
           <p className="page-subtitle">
-            Collaborative movie &amp; series queues — anyone in the list can add titles and mark
-            them watched together.
+            Collaborative movie &amp; series queues — scoped strictly to members of each circle.
           </p>
         </div>
         <button
           type="button"
           id="open-create-list-btn"
           className="btn btn-primary btn-sm"
+          disabled={!activeCircle}
           onClick={() => setShowCreate(true)}
         >
           <Plus size={16} /> New Shared List
         </button>
       </div>
 
-      {sharedLists.length === 0 ? (
+      {circles.length > 1 && activeCircle && (
+        <div className="tabs" role="tablist" aria-label="Filter lists by circle">
+          <button
+            type="button"
+            className={`tab-btn ${scopeFilter === "active" ? "active" : ""}`}
+            onClick={() => setScopeFilter("active")}
+          >
+            {activeCircle.name}
+          </button>
+          <button
+            type="button"
+            className={`tab-btn ${scopeFilter === "all" ? "active" : ""}`}
+            onClick={() => setScopeFilter("all")}
+          >
+            All My Circles ({sharedLists.length})
+          </button>
+        </div>
+      )}
+
+      {!activeCircle ? (
+        <div className="empty-state">
+          <Users size={30} className="muted" />
+          <h3>Join or create a circle first</h3>
+          <p>
+            Shared watchlists belong to a circle. Create a new circle or redeem an invite link in
+            the Circle tab to start collaborating.
+          </p>
+          <Link href="/circle" className="btn btn-primary btn-sm">
+            Manage Circles
+          </Link>
+        </div>
+      ) : displayedLists.length === 0 ? (
         <div className="empty-state">
           <ListChecks size={30} className="muted" />
-          <h3>No shared lists yet</h3>
+          <h3>No shared lists in {activeCircle.name} yet</h3>
           <p>
             Create a list like &ldquo;Friday Movie Night&rdquo; or &ldquo;Watch Together&rdquo; and
-            invite anyone from your circle.
+            invite members from {activeCircle.name}.
           </p>
           <button
             type="button"
@@ -105,9 +151,11 @@ export default function SharedListsPage() {
         </div>
       ) : (
         <div className="up-next-grid">
-          {sharedLists.map((list) => {
+          {displayedLists.map((list) => {
+            const parentCircle = list.circleId ? circlesById.get(list.circleId) : activeCircle;
+            const memberMap = parentCircle?.memberProfiles || {};
             const members = list.memberIds
-              .map((uid) => circleMembers.find((m) => m.uid === uid))
+              .map((uid) => memberMap[uid])
               .filter(Boolean);
             return (
               <Link
@@ -118,9 +166,14 @@ export default function SharedListsPage() {
               >
                 <div className="row-between">
                   <h2 style={{ fontSize: "1.1rem" }}>{list.name}</h2>
-                  <span className="status-badge tone-amber">
-                    <Users size={12} /> {list.memberIds.length}
-                  </span>
+                  <div className="row-wrap" style={{ gap: 6 }}>
+                    {circles.length > 1 && parentCircle && (
+                      <span className="status-badge tone-sky">{parentCircle.name}</span>
+                    )}
+                    <span className="status-badge tone-amber">
+                      <Users size={12} /> {list.memberIds.length}
+                    </span>
+                  </div>
                 </div>
                 {list.description && (
                   <p className="secondary" style={{ margin: 0, fontSize: "0.88rem" }}>
@@ -146,7 +199,7 @@ export default function SharedListsPage() {
         </div>
       )}
 
-      {showCreate && (
+      {showCreate && activeCircle && (
         <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Create shared list">
           <div className="modal-card">
             <div className="row-between">
@@ -159,6 +212,10 @@ export default function SharedListsPage() {
               >
                 <X size={16} />
               </button>
+            </div>
+
+            <div className="muted" style={{ fontSize: "0.84rem" }}>
+              Circle: <strong>{activeCircle.name}</strong> (only members of this circle can be added)
             </div>
 
             <form onSubmit={handleCreate} className="stack-md">
@@ -193,11 +250,12 @@ export default function SharedListsPage() {
 
               <div className="stack-sm" style={{ gap: 8 }}>
                 <div style={{ fontSize: "0.85rem", fontWeight: 600 }}>
-                  Include Circle Members
+                  Include Members from {activeCircle.name}
                 </div>
                 {otherMembers.length === 0 ? (
                   <p className="muted" style={{ margin: 0, fontSize: "0.84rem" }}>
-                    You can invite friends from the Circle tab and add them to this list anytime.
+                    You can invite friends to {activeCircle.name} from the Circle tab and add them
+                    to this list anytime.
                   </p>
                 ) : (
                   <div className="stack-sm" style={{ gap: 6 }}>

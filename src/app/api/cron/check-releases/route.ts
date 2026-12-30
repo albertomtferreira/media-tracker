@@ -82,8 +82,18 @@ async function authorizeCronRequest(request: Request): Promise<{ ok: boolean; mo
   try {
     const decoded = await getAdminAuth().verifyIdToken(token);
     const db = getAdminDb();
-    const userSnap = await db.collection("users").doc(decoded.uid).get();
-    if (userSnap.exists && (userSnap.data() as UserProfile).role === "admin") {
+    const [userSnap, adminCirclesSnap] = await Promise.all([
+      db.collection("users").doc(decoded.uid).get(),
+      db
+        .collection("circles")
+        .where("adminIds", "array-contains", decoded.uid)
+        .limit(1)
+        .get(),
+    ]);
+    if (
+      !adminCirclesSnap.empty ||
+      (userSnap.exists && (userSnap.data() as UserProfile).role === "admin")
+    ) {
       return { ok: true, mode: "admin_manual" };
     }
   } catch {

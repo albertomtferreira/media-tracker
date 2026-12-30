@@ -40,6 +40,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     authLoading,
     profile,
     needsInvite,
+    circles,
+    activeCircle,
+    setActiveCircleId,
     notifications,
     unreadCount,
     theme,
@@ -138,6 +141,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           />
 
           <div className="topbar-actions">
+            {!authLoading && profile && circles.length > 1 && activeCircle && (
+              <div className="circle-switcher" title="Switch active circle">
+                <Users size={13} className="circle-switcher-icon" />
+                <select
+                  id="header-circle-switcher"
+                  className="circle-switcher-select"
+                  aria-label="Active circle"
+                  value={activeCircle.id}
+                  onChange={(e) => setActiveCircleId(e.target.value)}
+                >
+                  {circles.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             {!authLoading && profile && (
               <div className="notif-wrapper" ref={bellRef}>
                 <button

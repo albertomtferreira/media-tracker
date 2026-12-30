@@ -41,12 +41,35 @@ export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
   followedPeople: true,
 };
 
+export interface CircleMemberSummary {
+  uid: string;
+  displayName: string;
+  photoURL?: string;
+  role: UserRole;
+  region: string;
+  joinedAt: string;
+}
+
+export interface Circle {
+  id: string;
+  name: string;
+  description?: string;
+  ownerId: string;
+  adminIds: string[];
+  memberIds: string[];
+  memberProfiles: Record<string, CircleMemberSummary>;
+  maxMembers: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface UserProfile {
   uid: string;
   displayName: string;
   photoURL?: string;
   role: UserRole;
   region: string;
+  circleIds?: string[];
   streamingServiceIds?: number[];
   notificationPrefs?: NotificationPrefs;
   createdAt: string;
@@ -55,6 +78,8 @@ export interface UserProfile {
 
 export interface CircleInvite {
   code: string;
+  circleId: string;
+  circleName?: string;
   createdBy: string;
   label?: string;
   maxUses: number;
@@ -140,6 +165,7 @@ export interface PrivateNote {
 
 export interface SharedList {
   id: string;
+  circleId?: string;
   name: string;
   description?: string;
   ownerId: string;
@@ -173,6 +199,7 @@ export type ActivityAction =
 
 export interface ActivityEvent {
   id: string;
+  circleId?: string;
   actorId: string;
   actorName: string;
   actorPhotoURL?: string;
