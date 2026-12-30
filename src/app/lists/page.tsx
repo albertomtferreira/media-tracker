@@ -103,21 +103,28 @@ export default function SharedListsPage() {
       </div>
 
       {circles.length > 1 && activeCircle && (
-        <div className="tabs" role="tablist" aria-label="Filter lists by circle">
-          <button
-            type="button"
-            className={`tab-btn ${scopeFilter === "active" ? "active" : ""}`}
-            onClick={() => setScopeFilter("active")}
-          >
-            {activeCircle.name}
-          </button>
-          <button
-            type="button"
-            className={`tab-btn ${scopeFilter === "all" ? "active" : ""}`}
-            onClick={() => setScopeFilter("all")}
-          >
-            All My Circles ({sharedLists.length})
-          </button>
+        <div className="filter-bar">
+          <div className="pill-group" role="tablist" aria-label="Filter lists by circle">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={scopeFilter === "active"}
+              className={`pill-btn ${scopeFilter === "active" ? "active" : ""}`}
+              onClick={() => setScopeFilter("active")}
+            >
+              <span>{activeCircle.name}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={scopeFilter === "all"}
+              className={`pill-btn ${scopeFilter === "all" ? "active" : ""}`}
+              onClick={() => setScopeFilter("all")}
+            >
+              <span>All My Circles</span>
+              <span className="pill-count tabular">{sharedLists.length}</span>
+            </button>
+          </div>
         </div>
       )}
 

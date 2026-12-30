@@ -150,6 +150,18 @@ export default function CalendarPage() {
     return events.filter((e) => e.kind === kindFilter);
   }, [events, kindFilter]);
 
+  const categoryCounts = useMemo(() => {
+    let episode = 0;
+    let movie_release = 0;
+    let followed_person = 0;
+    for (const ev of events) {
+      if (ev.kind === "episode") episode++;
+      else if (ev.kind === "movie_release") movie_release++;
+      else if (ev.kind === "followed_person") followed_person++;
+    }
+    return { all: events.length, episode, movie_release, followed_person };
+  }, [events]);
+
   const groupedAgenda = useMemo(() => {
     const groups = new Map<string, CalendarEventItem[]>();
     for (const ev of filteredEvents) {
@@ -258,14 +270,16 @@ export default function CalendarPage() {
               className={`pill-btn ${viewMode === "agenda" ? "active" : ""}`}
               onClick={() => setViewMode("agenda")}
             >
-              <List size={14} style={{ marginRight: 4, verticalAlign: "-2px" }} /> Agenda
+              <List size={14} />
+              <span>Agenda</span>
             </button>
             <button
               type="button"
               className={`pill-btn ${viewMode === "month" ? "active" : ""}`}
               onClick={() => setViewMode("month")}
             >
-              <Grid size={14} style={{ marginRight: 4, verticalAlign: "-2px" }} /> Month
+              <Grid size={14} />
+              <span>Month</span>
             </button>
           </div>
 
@@ -282,24 +296,30 @@ export default function CalendarPage() {
       </div>
 
       {/* Category Filter Tabs */}
-      <div className="tabs" role="tablist" aria-label="Filter release types">
-        {(
-          [
-            ["all", `All (${events.length})`],
-            ["episode", "Episodes"],
-            ["movie_release", "Movie Releases"],
-            ["followed_person", "Followed Talent"],
-          ] as const
-        ).map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            className={`tab-btn ${kindFilter === key ? "active" : ""}`}
-            onClick={() => setKindFilter(key)}
-          >
-            {label}
-          </button>
-        ))}
+      <div className="filter-bar" style={{ marginBottom: 4 }}>
+        <div className="pill-group" role="tablist" aria-label="Filter release types">
+          {(
+            [
+              ["all", "All", categoryCounts.all, null],
+              ["episode", "Episodes", categoryCounts.episode, "kind-episode"],
+              ["movie_release", "Movie Releases", categoryCounts.movie_release, "kind-movie_release"],
+              ["followed_person", "Followed Talent", categoryCounts.followed_person, "kind-followed_person"],
+            ] as const
+          ).map(([key, label, count, dotClass]) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={kindFilter === key}
+              className={`pill-btn ${kindFilter === key ? "active" : ""}`}
+              onClick={() => setKindFilter(key)}
+            >
+              {dotClass && <span className={`filter-dot ${dotClass}`} aria-hidden="true" />}
+              <span>{label}</span>
+              <span className="pill-count tabular">{count}</span>
+            </button>
+          ))}
+        </div>
       </div>
 
       {loading ? (

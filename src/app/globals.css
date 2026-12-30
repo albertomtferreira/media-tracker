@@ -813,36 +813,85 @@ textarea {
   margin-bottom: 22px;
 }
 
-.pill-group {
+.pill-group,
+.tabs {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   background: var(--bg-elevated);
   border: 1px solid var(--border);
   padding: 4px;
-  border-radius: 10px;
+  border-radius: 12px;
   flex-wrap: wrap;
 }
 
-.pill-btn {
-  padding: 6px 12px;
-  border-radius: 7px;
+.pill-btn,
+.tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border-radius: 8px;
   border: none;
   background: transparent;
   color: var(--ink-secondary);
   font-size: 0.84rem;
   font-weight: 600;
   cursor: pointer;
-  transition: background 0.14s ease, color 0.14s ease;
+  transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
 }
 
-.pill-btn:hover {
+.pill-btn:hover,
+.tab-btn:hover {
+  background: var(--bg-surface);
   color: var(--ink);
 }
 
-.pill-btn.active {
+.pill-btn.active,
+.tab-btn.active {
   background: var(--accent);
   color: var(--accent-ink);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 32%, transparent);
+}
+
+.pill-count {
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+  color: inherit;
+  opacity: 0.88;
+}
+
+.pill-btn.active .pill-count,
+.tab-btn.active .pill-count {
+  background: rgba(0, 0, 0, 0.18);
+  opacity: 1;
+}
+
+.filter-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.filter-dot.kind-episode {
+  background: #38bdf8;
+}
+
+.filter-dot.kind-movie_release {
+  background: var(--accent);
+}
+
+.filter-dot.kind-followed_person {
+  background: var(--emerald);
+}
+
+.pill-btn.active .filter-dot,
+.tab-btn.active .filter-dot {
+  background: currentColor;
 }
 
 .input,
