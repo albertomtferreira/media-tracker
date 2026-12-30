@@ -968,35 +968,77 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
             </section>
           )}
 
-          {/* Top Cast */}
-          {detail.cast.length > 0 && (
+          {/* Directors & Producers */}
+          {detail.crew && detail.crew.length > 0 && (
             <section className="surface-card stack-sm">
-              <h2 style={{ fontSize: "1.1rem" }}>Top Cast</h2>
+              <div className="row-between">
+                <h2 style={{ fontSize: "1.1rem" }}>Directors &amp; Producers</h2>
+                <span className="muted" style={{ fontSize: "0.78rem" }}>
+                  Click anyone to explore their filmography
+                </span>
+              </div>
               <div className="row-wrap" style={{ gap: 10 }}>
-                {detail.cast.slice(0, 8).map((person) => (
-                  <div
-                    key={person.id}
-                    className="provider-badge"
-                    style={{ padding: "6px 12px 6px 6px" }}
+                {detail.crew.map((person) => (
+                  <Link
+                    key={`crew-${person.id}`}
+                    href={`/person/${person.id}`}
+                    className="person-pill-link"
                   >
                     {person.profilePath ? (
                       <img
                         src={tmdbImageUrl(person.profilePath, "w185") || ""}
                         alt={person.name}
-                        style={{ borderRadius: "999px", objectFit: "cover" }}
+                        className="person-pill-avatar"
                       />
                     ) : (
                       <span className="avatar-fallback avatar-sm">{person.name[0]}</span>
                     )}
                     <div>
-                      <div style={{ fontWeight: 600, fontSize: "0.82rem" }}>{person.name}</div>
+                      <div style={{ fontWeight: 600, fontSize: "0.84rem" }}>{person.name}</div>
+                      <div className="muted" style={{ fontSize: "0.73rem" }}>
+                        {person.jobs.slice(0, 2).join(", ")}
+                      </div>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* Top Cast */}
+          {detail.cast.length > 0 && (
+            <section className="surface-card stack-sm">
+              <div className="row-between">
+                <h2 style={{ fontSize: "1.1rem" }}>Top Cast</h2>
+                <span className="muted" style={{ fontSize: "0.78rem" }}>
+                  Click a cast member to view their credits
+                </span>
+              </div>
+              <div className="row-wrap" style={{ gap: 10 }}>
+                {detail.cast.slice(0, 12).map((person) => (
+                  <Link
+                    key={`cast-${person.id}`}
+                    href={`/person/${person.id}`}
+                    className="person-pill-link"
+                  >
+                    {person.profilePath ? (
+                      <img
+                        src={tmdbImageUrl(person.profilePath, "w185") || ""}
+                        alt={person.name}
+                        className="person-pill-avatar"
+                      />
+                    ) : (
+                      <span className="avatar-fallback avatar-sm">{person.name[0]}</span>
+                    )}
+                    <div>
+                      <div style={{ fontWeight: 600, fontSize: "0.84rem" }}>{person.name}</div>
                       {person.character && (
-                        <div className="muted" style={{ fontSize: "0.72rem" }}>
+                        <div className="muted" style={{ fontSize: "0.73rem" }}>
                           {person.character}
                         </div>
                       )}
                     </div>
-                  </div>
+                  </Link>
                 ))}
               </div>
             </section>
@@ -1187,7 +1229,9 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
                 tmdbId={item.tmdbId}
                 mediaType={item.mediaType}
                 title={item.title}
+                overview={item.overview}
                 posterPath={item.posterPath}
+                backdropPath={item.backdropPath}
                 releaseYear={item.releaseYear}
                 tmdbRating={item.tmdbRating}
               />

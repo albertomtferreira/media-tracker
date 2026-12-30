@@ -20,6 +20,7 @@ import {
   Users,
 } from "lucide-react";
 import { useApp } from "./AppProvider";
+import { SearchAutocomplete } from "./SearchAutocomplete";
 import { markAllNotificationsRead, markNotificationRead } from "@/lib/firestore-actions";
 import { formatRelativeTime, tmdbImageUrl } from "@/lib/tracking";
 
@@ -73,16 +74,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => document.removeEventListener("mousedown", onOutside);
   }, [bellOpen]);
 
-  const handleQuickSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    const q = quickQuery.trim();
-    if (!q) {
-      router.push("/discover");
-      return;
-    }
-    router.push(`/discover?q=${encodeURIComponent(q)}`);
-  };
-
   const handleRedeem = async (e: React.FormEvent) => {
     e.preventDefault();
     setInviteError(null);
@@ -134,17 +125,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             })}
           </nav>
 
-          <form onSubmit={handleQuickSearch} className="topbar-search" role="search">
-            <Search size={15} className="search-icon" />
-            <input
-              id="topbar-search-input"
-              type="search"
-              placeholder="Search movies & series..."
-              value={quickQuery}
-              onChange={(e) => setQuickQuery(e.target.value)}
-              aria-label="Search movies and series"
-            />
-          </form>
+          <SearchAutocomplete
+            id="topbar-search-input"
+            className="topbar-search"
+            value={quickQuery}
+            onChange={setQuickQuery}
+            onSubmitQuery={(q) => {
+              if (!q) router.push("/discover");
+              else router.push(`/discover?q=${encodeURIComponent(q)}`);
+            }}
+            placeholder="Search movies, series & people..."
+          />
 
           <div className="topbar-actions">
             {!authLoading && profile && (

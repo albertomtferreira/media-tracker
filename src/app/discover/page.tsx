@@ -1,12 +1,19 @@
 "use client";
 
 import React, { Suspense, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ChevronLeft, ChevronRight, Search, SlidersHorizontal } from "lucide-react";
+import { ChevronLeft, ChevronRight, SlidersHorizontal, User } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
 import { MediaCard } from "@/components/MediaCard";
-import { entryDocId } from "@/lib/tracking";
-import type { MediaType, TmdbGenre, TmdbMediaSummary } from "@/lib/types";
+import { SearchAutocomplete } from "@/components/SearchAutocomplete";
+import { entryDocId, tmdbImageUrl } from "@/lib/tracking";
+import type {
+  MediaType,
+  TmdbGenre,
+  TmdbMediaSummary,
+  TmdbPersonSummary,
+} from "@/lib/types";
 
 function DiscoverContent() {
   const router = useRouter();
@@ -28,6 +35,7 @@ function DiscoverContent() {
     tv: [],
   });
   const [results, setResults] = useState<TmdbMediaSummary[]>([]);
+  const [people, setPeople] = useState<TmdbPersonSummary[]>([]);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -71,17 +79,23 @@ function DiscoverContent() {
       .then(async (res) => {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Failed to fetch titles");
-        return data as { results: TmdbMediaSummary[]; totalPages: number };
+        return data as {
+          results: TmdbMediaSummary[];
+          people?: TmdbPersonSummary[];
+          totalPages: number;
+        };
       })
       .then((data) => {
         if (cancelled) return;
         setResults(data.results || []);
+        setPeople(debouncedQuery ? data.people || [] : []);
         setTotalPages(data.totalPages || 1);
       })
       .catch((err) => {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : "Could not load catalog");
           setResults([]);
+          setPeople([]);
         }
       })
       .finally(() => {
@@ -111,7 +125,8 @@ function DiscoverContent() {
         <div>
           <h1>Discover &amp; Search</h1>
           <p className="page-subtitle">
-            Search any movie or TV series, filter by genre or year, and add directly to your queue.
+            Search movies, TV series, cast, and directors — hover any card for a quick snapshot or
+            one-click status update.
           </p>
         </div>
       </div>
@@ -119,30 +134,23 @@ function DiscoverContent() {
       {/* Search + Filters */}
       <div className="surface-card stack-md" style={{ marginBottom: 24 }}>
         <div className="row-wrap">
-          <div style={{ position: "relative", flex: "1 1 280px" }}>
-            <Search
-              size={16}
-              style={{
-                position: "absolute",
-                left: 12,
-                top: "50%",
-                transform: "translateY(-50%)",
-                color: "var(--ink-muted)",
-              }}
-            />
-            <input
+          <div style={{ flex: "1 1 280px" }}>
+            <SearchAutocomplete
               id="discover-search-input"
-              type="search"
-              className="input"
-              style={{ width: "100%", paddingLeft: 38, height: 42 }}
-              placeholder="Search movies or TV shows (e.g., Severance, Dune, The Bear)..."
               value={queryText}
-              onChange={(e) => {
-                setQueryText(e.target.value);
-                if (!e.target.value.trim() && searchParams.get("q")) {
+              onChange={(val) => {
+                setQueryText(val);
+                if (!val.trim() && searchParams.get("q")) {
                   router.replace("/discover");
                 }
               }}
+              onSubmitQuery={(q) => {
+                setDebouncedQuery(q);
+                setPage(1);
+              }}
+              inputClassName="input"
+              inputStyle={{ width: "100%", paddingLeft: 38, height: 42 }}
+              placeholder="Search movies, TV shows, actors, or directors (e.g., Severance, Nolan, Dune)..."
             />
           </div>
 
@@ -255,18 +263,54 @@ function DiscoverContent() {
         </div>
       )}
 
+      {/* Matching People when searching */}
+      {people.length > 0 && (
+        <section className="section-block" style={{ marginBottom: 24 }}>
+          <div className="section-head" style={{ marginBottom: 10 }}>
+            <h2 style={{ fontSize: "1.05rem" }}>People</h2>
+          </div>
+          <div className="row-wrap" style={{ gap: 10 }}>
+            {people.map((person) => (
+              <Link
+                key={person.id}
+                href={`/person/${person.id}`}
+                className="person-pill-link"
+              >
+                {person.profilePath ? (
+                  <img
+                    src={tmdbImageUrl(person.profilePath, "w185") || ""}
+                    alt={person.name}
+                    className="person-pill-avatar"
+                  />
+                ) : (
+                  <span className="avatar-fallback avatar-sm">
+                    <User size={13} />
+                  </span>
+                )}
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: "0.86rem" }}>{person.name}</div>
+                  <div className="muted" style={{ fontSize: "0.74rem" }}>
+                    {person.knownForDepartment}
+                  </div>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+
       {loading ? (
         <div className="poster-grid">
           {Array.from({ length: 12 }).map((_, idx) => (
             <div key={idx} className="skeleton" style={{ aspectRatio: "2/3" }} />
           ))}
         </div>
-      ) : results.length === 0 ? (
+      ) : results.length === 0 && people.length === 0 ? (
         <div className="empty-state">
           <h3>No matching titles</h3>
-          <p>Try a different title, clear your genre/year filters, or switch between Movies and TV Series.</p>
+          <p>Try a different title, person name, or clear your genre/year filters.</p>
         </div>
-      ) : (
+      ) : results.length > 0 ? (
         <>
           <div className="poster-grid">
             {results.map((item) => {
@@ -279,7 +323,9 @@ function DiscoverContent() {
                   tmdbId={item.tmdbId}
                   mediaType={item.mediaType}
                   title={item.title}
+                  overview={item.overview}
                   posterPath={item.posterPath}
+                  backdropPath={item.backdropPath}
                   releaseYear={item.releaseYear}
                   tmdbRating={item.tmdbRating}
                   userRating={tracked?.rating}
@@ -315,7 +361,7 @@ function DiscoverContent() {
             </div>
           )}
         </>
-      )}
+      ) : null}
     </div>
   );
 }

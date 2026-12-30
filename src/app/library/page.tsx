@@ -178,7 +178,9 @@ export default function LibraryPage() {
               mediaType={entry.mediaType}
               title={entry.title}
               posterPath={entry.posterPath}
+              backdropPath={entry.backdropPath}
               releaseYear={entry.releaseYear}
+              genres={entry.genres}
               tmdbRating={entry.tmdbRating}
               userRating={entry.rating}
               status={entry.status}

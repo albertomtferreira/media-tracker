@@ -239,6 +239,52 @@ export interface TmdbCastMember {
   profilePath: string | null;
 }
 
+export interface TmdbCrewMember {
+  id: number;
+  name: string;
+  jobs: string[];
+  department: string;
+  profilePath: string | null;
+}
+
+export interface TmdbPersonSummary {
+  id: number;
+  name: string;
+  knownForDepartment: string;
+  profilePath: string | null;
+  knownForTitles: string[];
+}
+
+export interface TmdbPersonCredit {
+  tmdbId: number;
+  mediaType: MediaType;
+  title: string;
+  overview: string;
+  posterPath: string | null;
+  backdropPath: string | null;
+  releaseYear: string;
+  tmdbRating: number;
+  popularity: number;
+  roleLabel: string;
+  creditKind: "cast" | "crew";
+  jobs?: string[];
+}
+
+export interface TmdbPersonDetail {
+  id: number;
+  name: string;
+  biography: string;
+  birthday: string | null;
+  deathday: string | null;
+  placeOfBirth: string | null;
+  knownForDepartment: string;
+  profilePath: string | null;
+  imdbId: string | null;
+  alsoKnownAs: string[];
+  castCredits: TmdbPersonCredit[];
+  crewCredits: TmdbPersonCredit[];
+}
+
 export interface TmdbTitleDetail {
   tmdbId: number;
   mediaType: MediaType;
@@ -258,6 +304,7 @@ export interface TmdbTitleDetail {
   numberOfEpisodes: number;
   seasons: TmdbSeasonSummary[];
   cast: TmdbCastMember[];
+  crew: TmdbCrewMember[];
   providersByRegion: Record<string, TmdbRegionProviders>;
   trailerKey: string | null;
   recommendations: TmdbMediaSummary[];

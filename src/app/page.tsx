@@ -263,7 +263,9 @@ export default function HomePage() {
                   tmdbId={item.tmdbId}
                   mediaType={item.mediaType}
                   title={item.title}
+                  overview={item.overview}
                   posterPath={item.posterPath}
+                  backdropPath={item.backdropPath}
                   releaseYear={item.releaseYear}
                   tmdbRating={item.tmdbRating}
                 />

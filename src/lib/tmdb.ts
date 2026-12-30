@@ -1,9 +1,13 @@
 import type {
   MediaType,
   TmdbCastMember,
+  TmdbCrewMember,
   TmdbEpisode,
   TmdbGenre,
   TmdbMediaSummary,
+  TmdbPersonCredit,
+  TmdbPersonDetail,
+  TmdbPersonSummary,
   TmdbRegionProviders,
   TmdbSeasonSummary,
   TmdbTitleDetail,
@@ -104,6 +108,9 @@ interface RawTmdbResult {
   overview?: string;
   poster_path?: string | null;
   backdrop_path?: string | null;
+  profile_path?: string | null;
+  known_for_department?: string;
+  known_for?: { title?: string; name?: string }[];
   release_date?: string;
   first_air_date?: string;
   vote_average?: number;
@@ -134,7 +141,13 @@ export async function searchTmdb(
   query: string,
   page = 1,
   type: "all" | MediaType = "all"
-): Promise<{ results: TmdbMediaSummary[]; page: number; totalPages: number; totalResults: number }> {
+): Promise<{
+  results: TmdbMediaSummary[];
+  people: TmdbPersonSummary[];
+  page: number;
+  totalPages: number;
+  totalResults: number;
+}> {
   const endpoint =
     type === "movie"
       ? "/search/movie"
@@ -149,12 +162,31 @@ export async function searchTmdb(
     total_results: number;
   }>(endpoint, { query, page, include_adult: "false" });
 
-  const results = (data.results || [])
+  const rawList = data.results || [];
+  const results = rawList
     .map((r) => normalizeSummary(r, type === "all" ? undefined : type))
     .filter((r): r is TmdbMediaSummary => r !== null);
 
+  const people: TmdbPersonSummary[] =
+    type === "all"
+      ? rawList
+          .filter((r) => r.media_type === "person" && r.name)
+          .slice(0, 5)
+          .map((p) => ({
+            id: p.id,
+            name: p.name || "Unknown",
+            knownForDepartment: p.known_for_department || "Film & TV",
+            profilePath: p.profile_path || null,
+            knownForTitles: (p.known_for || [])
+              .map((k) => k.title || k.name || "")
+              .filter(Boolean)
+              .slice(0, 2),
+          }))
+      : [];
+
   return {
     results,
+    people,
     page: data.page || 1,
     totalPages: Math.min(data.total_pages || 1, 50),
     totalResults: data.total_results || results.length,
@@ -334,11 +366,23 @@ export async function getTmdbTitleDetail(
       poster_path: string | null;
       overview: string;
     }[];
+    created_by?: {
+      id: number;
+      name: string;
+      profile_path: string | null;
+    }[];
     credits?: {
       cast?: {
         id: number;
         name: string;
         character: string;
+        profile_path: string | null;
+      }[];
+      crew?: {
+        id: number;
+        name: string;
+        job: string;
+        department: string;
         profile_path: string | null;
       }[];
     };
@@ -373,12 +417,89 @@ export async function getTmdbTitleDetail(
     overview: s.overview || "",
   }));
 
-  const cast: TmdbCastMember[] = (raw.credits?.cast || []).slice(0, 12).map((c) => ({
+  const cast: TmdbCastMember[] = (raw.credits?.cast || []).slice(0, 14).map((c) => ({
     id: c.id,
     name: c.name,
     character: c.character || "",
     profilePath: c.profile_path || null,
   }));
+
+  const KEY_CREW_JOBS = new Set([
+    "Director",
+    "Series Director",
+    "Creator",
+    "Showrunner",
+    "Producer",
+    "Executive Producer",
+  ]);
+  const JOB_RANK: Record<string, number> = {
+    Director: 1,
+    "Series Director": 1,
+    Creator: 1,
+    Showrunner: 2,
+    Producer: 3,
+    "Executive Producer": 4,
+  };
+
+  const crewMap = new Map<number, TmdbCrewMember & { bestRank: number }>();
+
+  const addCrewEntry = (
+    personId: number,
+    name: string,
+    job: string,
+    department: string,
+    profilePath: string | null
+  ) => {
+    const rank = JOB_RANK[job] ?? 99;
+    const existing = crewMap.get(personId);
+    if (existing) {
+      if (!existing.jobs.includes(job)) {
+        existing.jobs.push(job);
+      }
+      if (rank < existing.bestRank) {
+        existing.bestRank = rank;
+        existing.department = department;
+      }
+      if (!existing.profilePath && profilePath) {
+        existing.profilePath = profilePath;
+      }
+    } else {
+      crewMap.set(personId, {
+        id: personId,
+        name,
+        jobs: [job],
+        department,
+        profilePath,
+        bestRank: rank,
+      });
+    }
+  };
+
+  for (const creator of raw.created_by || []) {
+    addCrewEntry(creator.id, creator.name, "Creator", "Directing", creator.profile_path || null);
+  }
+
+  for (const member of raw.credits?.crew || []) {
+    if (!KEY_CREW_JOBS.has(member.job)) continue;
+    addCrewEntry(
+      member.id,
+      member.name,
+      member.job,
+      member.department || "Production",
+      member.profile_path || null
+    );
+  }
+
+  const crew: TmdbCrewMember[] = Array.from(crewMap.values())
+    .sort((a, b) => a.bestRank - b.bestRank || a.name.localeCompare(b.name))
+    .slice(0, 10)
+    .map(({ id: crewId, name, jobs, department, profilePath }) => ({
+      id: crewId,
+      name,
+      jobs,
+      department,
+      profilePath,
+    }));
 
   const providersByRegion: Record<string, TmdbRegionProviders> = {};
   const rawProviders = raw["watch/providers"]?.results || {};
@@ -429,9 +550,120 @@ export async function getTmdbTitleDetail(
     numberOfEpisodes: raw.number_of_episodes || 0,
     seasons,
     cast,
+    crew,
     providersByRegion,
     trailerKey: trailer?.key || null,
     recommendations,
+  };
+}
+
+export async function getTmdbPersonDetail(personId: number): Promise<TmdbPersonDetail> {
+  interface RawCreditItem {
+    id: number;
+    media_type?: string;
+    title?: string;
+    name?: string;
+    overview?: string;
+    poster_path?: string | null;
+    backdrop_path?: string | null;
+    release_date?: string;
+    first_air_date?: string;
+    vote_average?: number;
+    vote_count?: number;
+    popularity?: number;
+    character?: string;
+    job?: string;
+    department?: string;
+  }
+
+  const raw = await tmdbFetch<{
+    id: number;
+    name: string;
+    biography?: string;
+    birthday?: string | null;
+    deathday?: string | null;
+    place_of_birth?: string | null;
+    known_for_department?: string;
+    profile_path?: string | null;
+    imdb_id?: string | null;
+    also_known_as?: string[];
+    combined_credits?: {
+      cast?: RawCreditItem[];
+      crew?: RawCreditItem[];
+    };
+  }>(`/person/${personId}`, { append_to_response: "combined_credits" }, 15 * 60 * 1000);
+
+  const castMap = new Map<string, TmdbPersonCredit>();
+  for (const item of raw.combined_credits?.cast || []) {
+    if (item.media_type !== "movie" && item.media_type !== "tv") continue;
+    const key = `${item.media_type}_${item.id}`;
+    const rawDate = item.media_type === "movie" ? item.release_date : item.first_air_date;
+    const existing = castMap.get(key);
+    if (!existing) {
+      castMap.set(key, {
+        tmdbId: item.id,
+        mediaType: item.media_type,
+        title: (item.media_type === "movie" ? item.title : item.name) || "Untitled",
+        overview: item.overview || "",
+        posterPath: item.poster_path || null,
+        backdropPath: item.backdrop_path || null,
+        releaseYear: rawDate ? rawDate.slice(0, 4) : "",
+        tmdbRating: Number((item.vote_average || 0).toFixed(1)),
+        popularity: item.popularity || 0,
+        roleLabel: item.character ? `as ${item.character}` : "Cast",
+        creditKind: "cast",
+      });
+    }
+  }
+
+  const crewMap = new Map<string, TmdbPersonCredit>();
+  for (const item of raw.combined_credits?.crew || []) {
+    if (item.media_type !== "movie" && item.media_type !== "tv") continue;
+    const key = `${item.media_type}_${item.id}`;
+    const rawDate = item.media_type === "movie" ? item.release_date : item.first_air_date;
+    const job = item.job || item.department || "Crew";
+    const existing = crewMap.get(key);
+    if (existing) {
+      const jobs = existing.jobs || [];
+      if (!jobs.includes(job)) {
+        jobs.push(job);
+        existing.jobs = jobs;
+        existing.roleLabel = jobs.slice(0, 3).join(", ");
+      }
+    } else {
+      crewMap.set(key, {
+        tmdbId: item.id,
+        mediaType: item.media_type,
+        title: (item.media_type === "movie" ? item.title : item.name) || "Untitled",
+        overview: item.overview || "",
+        posterPath: item.poster_path || null,
+        backdropPath: item.backdrop_path || null,
+        releaseYear: rawDate ? rawDate.slice(0, 4) : "",
+        tmdbRating: Number((item.vote_average || 0).toFixed(1)),
+        popularity: item.popularity || 0,
+        roleLabel: job,
+        creditKind: "crew",
+        jobs: [job],
+      });
+    }
+  }
+
+  const sortCredits = (a: TmdbPersonCredit, b: TmdbPersonCredit) =>
+    b.popularity - a.popularity || b.releaseYear.localeCompare(a.releaseYear);
+
+  return {
+    id: raw.id,
+    name: raw.name || "Unknown",
+    biography: raw.biography || "",
+    birthday: raw.birthday || null,
+    deathday: raw.deathday || null,
+    placeOfBirth: raw.place_of_birth || null,
+    knownForDepartment: raw.known_for_department || "Acting",
+    profilePath: raw.profile_path || null,
+    imdbId: raw.imdb_id || null,
+    alsoKnownAs: (raw.also_known_as || []).slice(0, 5),
+    castCredits: Array.from(castMap.values()).sort(sortCredits),
+    crewCredits: Array.from(crewMap.values()).sort(sortCredits),
   };
 }
 
