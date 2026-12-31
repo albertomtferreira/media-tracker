@@ -112,6 +112,11 @@ export interface UserProfile {
   activityPrivacy?: ActivityPrivacyPrefs;
   onboardingCompleted?: boolean;
   onboardingDismissed?: boolean;
+  lastSeenAt?: string;
+  lastDevice?: "mobile" | "desktop";
+  lastTheme?: "dark" | "light";
+  isPwa?: boolean;
+  authProvider?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -585,3 +590,208 @@ export interface CalendarEventItem {
   personName?: string;
   personId?: number;
 }
+
+export type AnalyticsRange = "7d" | "30d" | "90d" | "all";
+
+export type AnalyticsFeatureName =
+  | "hover_quick_mark"
+  | "circle_post"
+  | "circle_recommend"
+  | "spoiler_post"
+  | "reaction"
+  | "comment"
+  | "poll_create"
+  | "poll_vote"
+  | "shared_list_create"
+  | "shared_list_add"
+  | "watched_together"
+  | "person_follow"
+  | "taste_filter"
+  | "watch_tonight_spin"
+  | "push_enable"
+  | "entry_save";
+
+export interface AnalyticsTrackEvent {
+  type: "page_view" | "feature" | "search";
+  route?: string;
+  feature?: AnalyticsFeatureName;
+  query?: string;
+}
+
+export interface AnalyticsDailyPoint {
+  date: string; // YYYY-MM-DD
+  activeUsers: number;
+  pageViews: number;
+  signups: number;
+  searches: number;
+  apiErrors: number;
+}
+
+export interface AnalyticsUserRow {
+  uid: string;
+  name: string;
+  role: UserRole;
+  circlesCount: number;
+  trackedEntries: number;
+  watchedCount: number;
+  episodesLogged: number;
+  ratedCount: number;
+  followedPeople: number;
+  pushEnabled: boolean;
+  pushDevices: number;
+  onboardingCompleted: boolean;
+  locale: string;
+  region: string;
+  device: "mobile" | "desktop" | "unknown";
+  isPwa: boolean;
+  theme: "dark" | "light" | "unknown";
+  authProvider: string;
+  createdAt: string;
+  lastSeenAt: string | null;
+}
+
+export interface AnalyticsCircleRow {
+  id: string;
+  name: string;
+  memberCount: number;
+  maxMembers: number;
+  capacityPct: number;
+  activityCount: number;
+  postsCount: number;
+  spoilerPostsCount: number;
+  reactionsCount: number;
+  commentsCount: number;
+  pollsCount: number;
+  votesCount: number;
+  sharedListsCount: number;
+  lastActivityAt: string | null;
+  createdAt: string;
+}
+
+export interface AnalyticsCronRun {
+  id: string;
+  startedAt: string;
+  durationMs: number;
+  ok: boolean;
+  usersChecked: number;
+  entriesRefreshed: number;
+  peopleChecked: number;
+  notificationsSent: number;
+  expiredCleaned: number;
+  errorMessage?: string;
+}
+
+export interface OwnerAnalyticsPayload {
+  generatedAt: string;
+  range: AnalyticsRange;
+  excludeOwner: boolean;
+  ownerUid: string;
+  growth: {
+    totalUsers: number;
+    newUsersInRange: number;
+    dau: number;
+    wau: number;
+    mau: number;
+    stickinessPct: number;
+    onboardingCompletedCount: number;
+    onboardingRatePct: number;
+    invitesCreated: number;
+    invitesRedeemed: number;
+    inviteConversionPct: number;
+    dailySeries: AnalyticsDailyPoint[];
+  };
+  traffic: {
+    totalPageViews: number;
+    totalSearches: number;
+    totalFeatureEvents: number;
+    topRoutes: { route: string; views: number }[];
+    featureAdoption: { feature: string; count: number }[];
+    topSearches: { query: string; count: number }[];
+  };
+  content: {
+    totalEntries: number;
+    moviesCount: number;
+    seriesCount: number;
+    totalEpisodesLogged: number;
+    totalWatchHours: number;
+    totalRated: number;
+    avgGlobalRating: number | null;
+    statusBreakdown: { status: WatchStatus; count: number }[];
+    ratingHistogram: { bucket: string; count: number }[];
+    topTitles: {
+      tmdbId: number;
+      mediaType: MediaType;
+      title: string;
+      posterPath?: string;
+      trackerCount: number;
+      watchedCount: number;
+      avgRating: number | null;
+    }[];
+    topGenres: { name: string; count: number }[];
+    topFollowedPeople: {
+      personId: number;
+      name: string;
+      profilePath?: string;
+      department: string;
+      followers: number;
+    }[];
+  };
+  social: {
+    totalCircles: number;
+    avgMembersPerCircle: number;
+    avgCapacityPct: number;
+    totalActivityEvents: number;
+    postsCount: number;
+    recommendationsCount: number;
+    spoilerPostsCount: number;
+    reviewsCount: number;
+    totalReactions: number;
+    totalComments: number;
+    totalPolls: number;
+    totalPollVotes: number;
+    totalSharedLists: number;
+    totalSharedListItems: number;
+    activityByAction: { action: string; count: number }[];
+    circles: AnalyticsCircleRow[];
+  };
+  audience: {
+    locales: { name: string; count: number }[];
+    regions: { name: string; count: number }[];
+    streamingServices: { id: number; count: number }[];
+    authProviders: { name: string; count: number }[];
+    themes: { name: string; count: number }[];
+    devices: { name: string; count: number }[];
+    pwaInstalledCount: number;
+    pwaRatePct: number;
+    pushOptInUsers: number;
+    pushOptInPct: number;
+    totalPushDevices: number;
+    totalNotifications: number;
+    unreadNotifications: number;
+    notificationReadRatePct: number;
+    notificationsByCategory: {
+      category: NotificationCategory;
+      total: number;
+      read: number;
+      readPct: number;
+    }[];
+  };
+  system: {
+    users: AnalyticsUserRow[];
+    cronRuns: AnalyticsCronRun[];
+    totalApiErrorsInRange: number;
+    apiErrorsByRoute: { route: string; count: number }[];
+    collectionCounts: {
+      users: number;
+      circles: number;
+      entries: number;
+      sharedLists: number;
+      followedPeople: number;
+      notifications: number;
+      pushSubscriptions: number;
+      invites: number;
+      analyticsDailyDocs: number;
+    };
+  };
+}
+

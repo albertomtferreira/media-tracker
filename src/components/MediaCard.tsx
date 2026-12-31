@@ -4,6 +4,7 @@ import React, { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Bookmark, Check, Film, Play, Star, Tv } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
+import { trackFeature } from "@/lib/analytics-client";
 import { saveMediaEntry } from "@/lib/firestore-actions";
 import { getLocalizedStatusLabel } from "@/lib/i18n";
 import {
@@ -139,6 +140,7 @@ export function MediaCard({
 
     setBusyStatus(targetStatus);
     setJustSaved(null);
+    trackFeature("hover_quick_mark");
     try {
       const activityAction: ActivityAction =
         targetStatus === "watched"

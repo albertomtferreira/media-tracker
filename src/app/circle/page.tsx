@@ -261,6 +261,7 @@ export default function CircleHubPage() {
         },
         body: JSON.stringify({ pollId, optionId }),
       });
+      void import("@/lib/analytics-client").then((m) => m.trackFeature("poll_vote"));
     } finally {
       setVotingBusy(null);
     }

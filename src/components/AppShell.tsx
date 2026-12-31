@@ -32,6 +32,11 @@ import { OnboardingWizard } from "./OnboardingWizard";
 import { SearchAutocomplete } from "./SearchAutocomplete";
 import { SignInModal } from "./SignInModal";
 import {
+  configureAnalyticsTransport,
+  flushAnalyticsQueue,
+  trackPageView,
+} from "@/lib/analytics-client";
+import {
   markAllNotificationsRead,
   markNotificationRead,
   updateUserPreferences,
@@ -90,6 +95,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     isEmbeddedPreview,
     standaloneUrl,
     redeemInviteCode,
+    getIdToken,
   } = useApp();
 
   const [quickQuery, setQuickQuery] = useState("");
@@ -116,6 +122,44 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setUserMenuOpen(false);
     setEditingNickname(false);
   }, [pathname]);
+
+  useEffect(() => {
+    if (!firebaseUser || !profile) {
+      configureAnalyticsTransport(null, null);
+      return;
+    }
+    const primaryProvider = firebaseUser.providerData?.[0]?.providerId || "google.com";
+    configureAnalyticsTransport(getIdToken, () => ({
+      device:
+        typeof window !== "undefined" && window.innerWidth <= 768 ? "mobile" : "desktop",
+      theme,
+      isPwa:
+        typeof window !== "undefined" &&
+        (window.matchMedia?.("(display-mode: standalone)").matches ||
+          (window.navigator as unknown as { standalone?: boolean }).standalone === true),
+      authProvider: primaryProvider,
+    }));
+
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") {
+        void flushAnalyticsQueue();
+      }
+    };
+    const onPageHide = () => {
+      void flushAnalyticsQueue();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", onPageHide);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", onPageHide);
+    };
+  }, [firebaseUser, profile?.uid, theme, getIdToken]);
+
+  useEffect(() => {
+    if (!firebaseUser || !profile || !pathname) return;
+    trackPageView(pathname);
+  }, [firebaseUser, profile?.uid, pathname]);
 
   useEffect(() => {
     if (!userMenuOpen) {
@@ -606,6 +650,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                           <Settings size={15} />
                           <span>{t("header.preferences")}</span>
                         </Link>
+
+                        {profile?.role === "admin" && (
+                          <Link
+                            href="/admin/analytics"
+                            id="user-menu-owner-analytics"
+                            role="menuitem"
+                            className="circle-switcher-item user-menu-item"
+                            onClick={() => setUserMenuOpen(false)}
+                          >
+                            <BarChart3 size={15} style={{ color: "var(--accent)" }} />
+                            <span>{t("header.analytics")}</span>
+                          </Link>
+                        )}
 
                         <button
                           type="button"

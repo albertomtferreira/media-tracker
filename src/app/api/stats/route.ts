@@ -269,6 +269,7 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
     console.error("GET /api/stats error:", err);
+    void import("@/lib/analytics-server").then((m) => m.recordApiError("stats"));
     return NextResponse.json({ error: "Failed to compute watch stats." }, { status: 500 });
   }
 }

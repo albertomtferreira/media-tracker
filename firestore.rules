@@ -455,5 +455,13 @@ service cloud.firestore {
           || (resource == null && isOwnFollowId(followId))
         );
     }
+
+    match /analyticsDaily/{dayId} {
+      allow read, write: if false;
+    }
+
+    match /analyticsCronRuns/{runId} {
+      allow read, write: if false;
+    }
   }
 }

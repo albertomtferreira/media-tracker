@@ -10,6 +10,7 @@ import {
   updateDoc,
   writeBatch,
 } from "firebase/firestore";
+import { trackFeature } from "./analytics-client";
 import { auth, db, handleFirestoreError, OperationType } from "./firebase-client";
 import { followPersonDocId } from "./person-tracking";
 import { entryDocId, getEffectiveNickname, todayIsoDate } from "./tracking";
@@ -147,6 +148,8 @@ export async function postCircleMessage(params: {
   if (!res.ok) {
     return { ok: false, error: data.error || "Could not publish post." };
   }
+  trackFeature(hasTag ? "circle_recommend" : "circle_post");
+  if (params.isSpoiler) trackFeature("spoiler_post");
   return { ok: true };
 }
 
@@ -258,6 +261,7 @@ export async function saveMediaEntry(params: {
 
   try {
     await setDoc(entryRef, payload, { merge: true });
+    trackFeature("entry_save");
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
   }
@@ -740,6 +744,7 @@ export async function toggleActivityReaction(
     const data = (await res.json().catch(() => ({}))) as { error?: string };
     return { ok: false, error: data.error || "Failed to update reaction." };
   }
+  trackFeature("reaction");
   return { ok: true };
 }
 
@@ -765,6 +770,7 @@ export async function addActivityComment(
     const data = (await res.json().catch(() => ({}))) as { error?: string };
     return { ok: false, error: data.error || "Failed to post reply." };
   }
+  trackFeature("comment");
   return { ok: true };
 }
 

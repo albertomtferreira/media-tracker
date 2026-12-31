@@ -237,6 +237,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
     console.error("POST /api/circle/activity error:", err);
+    void import("@/lib/analytics-server").then((m) => m.recordApiError("circle_activity"));
     return NextResponse.json(
       { error: "Failed to log circle activity." },
       { status: 500 }

@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Film, Search, Star, Tv, User } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
+import { trackSearch } from "@/lib/analytics-client";
 import { getLocalizedStatusLabel } from "@/lib/i18n";
 import { entryDocId, tmdbImageUrl, WATCH_STATUS_META } from "@/lib/tracking";
 import type { TmdbMediaSummary, TmdbPersonSummary } from "@/lib/types";
@@ -153,6 +154,7 @@ export function SearchAutocomplete({
   const showDropdown = open && value.trim().length >= 2;
 
   const navigateToItem = (item: SuggestionItem) => {
+    if (value.trim().length >= 2) trackSearch(value.trim());
     setOpen(false);
     router.push(item.href);
   };
@@ -165,6 +167,7 @@ export function SearchAutocomplete({
     }
     setOpen(false);
     const q = value.trim();
+    if (q.length >= 2) trackSearch(q);
     if (onSubmitQuery) {
       onSubmitQuery(q);
     } else if (q) {

@@ -297,6 +297,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
     console.error("notifications/emit error:", err);
+    void import("@/lib/analytics-server").then((m) => m.recordApiError("notifications_emit"));
     return NextResponse.json({ error: "Failed to emit notification" }, { status: 500 });
   }
 }

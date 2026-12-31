@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { OAuth2Client } from "google-auth-library";
 import { getAdminAuth, getAdminDb } from "@/lib/firebase-admin";
+import { recordApiError, recordCronRun } from "@/lib/analytics-server";
 import { dispatchNotification } from "@/lib/notifications-server";
 import {
   creditKey,
@@ -116,6 +117,10 @@ export async function POST(request: Request) {
     );
   }
 
+  const cronStartMs = Date.now();
+  const cronStartedAt = new Date(cronStartMs).toISOString();
+
+  try {
   const db = getAdminDb();
   const today = todayIsoDate();
   const yesterday = addDaysIso(today, -1);
@@ -644,6 +649,17 @@ export async function POST(request: Request) {
     await batch.commit();
   }
 
+  await recordCronRun({
+    startedAt: cronStartedAt,
+    durationMs: Date.now() - cronStartMs,
+    ok: true,
+    usersChecked: usersById.size,
+    entriesRefreshed,
+    peopleChecked: checkedPeople,
+    notificationsSent,
+    expiredCleaned: pruned,
+  });
+
   return NextResponse.json({
     ok: true,
     mode: authResult.mode,
@@ -654,4 +670,23 @@ export async function POST(request: Request) {
     notificationsSent,
     prunedOldNotifications: pruned,
   });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Cron execution failed";
+    console.error("POST /api/cron/check-releases error:", err);
+    await Promise.all([
+      recordCronRun({
+        startedAt: cronStartedAt,
+        durationMs: Date.now() - cronStartMs,
+        ok: false,
+        usersChecked: 0,
+        entriesRefreshed: 0,
+        peopleChecked: 0,
+        notificationsSent: 0,
+        expiredCleaned: 0,
+        errorMessage: msg,
+      }),
+      recordApiError("cron_check_releases"),
+    ]);
+    return NextResponse.json({ error: msg }, { status: 500 });
+  }
 }
