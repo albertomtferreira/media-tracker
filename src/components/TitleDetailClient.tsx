@@ -887,43 +887,70 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
                   </p>
                 </div>
 
-                {currentSeasonAiredKeys.length > 0 && (
-                  <button
-                    type="button"
-                    id="bulk-season-toggle-btn"
-                    className="btn btn-secondary btn-sm"
-                    disabled={saving}
-                    onClick={() =>
-                      void handleToggleEpisodes(
-                        currentSeasonAiredKeys,
-                        !allCurrentSeasonWatched,
-                        t("title.seasonN", { n: selectedSeason })
-                      )
-                    }
-                  >
-                    <Check size={14} />
-                    {allCurrentSeasonWatched
-                      ? t("title.unmarkSeasonN", { n: selectedSeason })
-                      : t("title.markSeasonNWatched", { n: selectedSeason })}
-                  </button>
-                )}
+                {currentSeasonAiredKeys.length > 0 && (() => {
+                  const activeSeasonObj = sortedSeasons.find(
+                    (s) => s.seasonNumber === selectedSeason
+                  );
+                  const activeSeasonName = activeSeasonObj?.name?.trim() || "";
+                  const isGenericSeasonName =
+                    !activeSeasonName ||
+                    /^(season|temporada|saison)\s+\d+$/i.test(activeSeasonName);
+                  const activeSeasonLabel =
+                    selectedSeason === 0
+                      ? t("title.specials")
+                      : isGenericSeasonName
+                        ? t("title.seasonN", { n: selectedSeason })
+                        : activeSeasonName;
+                  return (
+                    <button
+                      type="button"
+                      id="bulk-season-toggle-btn"
+                      className="btn btn-secondary btn-sm"
+                      disabled={saving}
+                      onClick={() =>
+                        void handleToggleEpisodes(
+                          currentSeasonAiredKeys,
+                          !allCurrentSeasonWatched,
+                          activeSeasonLabel
+                        )
+                      }
+                    >
+                      <Check size={14} />
+                      {allCurrentSeasonWatched
+                        ? t("title.unmarkSeasonN", { n: selectedSeason })
+                        : t("title.markSeasonNWatched", { n: selectedSeason })}
+                    </button>
+                  );
+                })()}
               </div>
 
               <div className="pill-group" role="tablist" aria-label={t("title.episodesAndSeasons")}>
-                {sortedSeasons.map((season) => (
-                  <button
-                    key={season.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={selectedSeason === season.seasonNumber}
-                    className={`pill-btn ${selectedSeason === season.seasonNumber ? "active" : ""}`}
-                    onClick={() => setSelectedSeason(season.seasonNumber)}
-                  >
-                    {season.seasonNumber === 0
+                {sortedSeasons.map((season) => {
+                  const rawName = (season.name || "").trim();
+                  const isGeneric =
+                    !rawName || /^(season|temporada|saison)\s+\d+$/i.test(rawName);
+                  const label =
+                    season.seasonNumber === 0
                       ? t("title.specials")
-                      : t("title.seasonN", { n: season.seasonNumber })}
-                  </button>
-                ))}
+                      : isGeneric
+                        ? t("title.seasonN", { n: season.seasonNumber })
+                        : rawName;
+                  return (
+                    <button
+                      key={season.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={selectedSeason === season.seasonNumber}
+                      className={`pill-btn ${selectedSeason === season.seasonNumber ? "active" : ""}`}
+                      onClick={() => setSelectedSeason(season.seasonNumber)}
+                    >
+                      <span>{label}</span>
+                      {season.episodeCount > 0 && (
+                        <span className="pill-count tabular">{season.episodeCount}</span>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
 
               {selectedSeason === 0 && (
