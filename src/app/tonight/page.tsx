@@ -305,7 +305,7 @@ export default function WatchTonightPage() {
           <Users size={30} className="muted" />
           <h3>{t("header.manageCircles")}</h3>
           <p>{t("home.noCircleBody")}</p>
-          <Link href="/circle" className="btn btn-primary btn-sm">
+          <Link href="/circle/manage" className="btn btn-primary btn-sm">
             {t("header.manageCircles")}
           </Link>
         </div>

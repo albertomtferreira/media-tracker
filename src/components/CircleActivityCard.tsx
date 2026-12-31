@@ -3,7 +3,10 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
+  Eye,
+  EyeOff,
   MessageCircle,
+  MessageSquareText,
   Send,
   SmilePlus,
   Star,
@@ -26,6 +29,7 @@ import {
 } from "@/lib/firestore-actions";
 import {
   ACTIVITY_REACTIONS,
+  entryDocId,
   formatRelativeTime,
   resolveMemberName,
   tmdbImageUrl,
@@ -54,6 +58,10 @@ function describeActivity(
       return ev.listName
         ? `${t("activity.added_to_shared_list")} "${ev.listName}"`
         : t("activity.added_to_shared_list");
+    case "recommend":
+      return t("activity.recommend");
+    case "post":
+      return t("activity.post");
     default:
       return t("activity.watched");
   }
@@ -65,7 +73,7 @@ interface CircleActivityCardProps {
 }
 
 export function CircleActivityCard({ ev, circleId }: CircleActivityCardProps) {
-  const { profile, circles, activeCircle, isActiveCircleAdmin, locale, t } = useApp();
+  const { profile, circles, activeCircle, myEntries, isActiveCircleAdmin, locale, t } = useApp();
 
   const [pickerOpen, setPickerOpen] = useState(false);
   const [threadOpen, setThreadOpen] = useState(false);
@@ -75,6 +83,7 @@ export function CircleActivityCard({ ev, circleId }: CircleActivityCardProps) {
   const [postingReply, setPostingReply] = useState(false);
   const [reactingEmoji, setReactingEmoji] = useState<string | null>(null);
   const [deletingSelf, setDeletingSelf] = useState(false);
+  const [spoilerRevealed, setSpoilerRevealed] = useState(false);
 
   const memberProfiles =
     circles.find((c) => c.id === circleId)?.memberProfiles || activeCircle?.memberProfiles;
@@ -107,6 +116,8 @@ export function CircleActivityCard({ ev, circleId }: CircleActivityCardProps) {
   }, [threadOpen, circleId, ev.id, profile?.uid]);
 
   const thumb = tmdbImageUrl(ev.posterPath, "w185");
+  const hasTaggedTitle = Boolean(ev.tmdbId > 0 && ev.title);
+  const isPostCard = ev.action === "post" || ev.action === "recommend";
   const reactionsMap = ev.reactions || {};
   const reactionNames = ev.reactionNames || {};
   const activeReactionEntries = ACTIVITY_REACTIONS.filter(
@@ -120,6 +131,26 @@ export function CircleActivityCard({ ev, circleId }: CircleActivityCardProps) {
     Boolean(profile) && (ev.actorId === profile?.uid || isActiveCircleAdmin);
 
   const liveActorName = resolveMemberName(memberProfiles, ev.actorId, ev.actorName);
+  const actorPhoto =
+    memberProfiles?.[ev.actorId]?.photoURL || ev.actorPhotoURL || "";
+
+  // Spoiler blur applies to manual posts marked isSpoiler unless viewer is the author or already watched the tagged title
+  const viewerHasWatchedTagged = Boolean(
+    hasTaggedTitle &&
+      profile &&
+      myEntries.some(
+        (e) =>
+          e.id === entryDocId(profile.uid, ev.mediaType, ev.tmdbId) &&
+          (e.status === "watched" || e.status === "caught_up")
+      )
+  );
+  const shouldBlurMessage = Boolean(
+    ev.isSpoiler &&
+      ev.message &&
+      profile?.uid !== ev.actorId &&
+      !viewerHasWatchedTagged &&
+      !spoilerRevealed
+  );
 
   const handleToggleReaction = async (emoji: string) => {
     if (!profile) return;
@@ -157,32 +188,63 @@ export function CircleActivityCard({ ev, circleId }: CircleActivityCardProps) {
   };
 
   return (
-    <div className="activity-card">
+    <div className={`activity-card ${isPostCard ? "activity-card-post" : ""}`}>
       <div className="activity-card-top">
-        <Link href={`/title/${ev.mediaType}/${ev.tmdbId}`} className="activity-card-link">
-          {thumb ? (
-            <img src={thumb} alt={ev.title} className="activity-thumb" loading="lazy" />
-          ) : (
-            <div className="activity-thumb poster-placeholder" />
-          )}
-          <div className="activity-body">
-            <div>
-              <strong>{liveActorName}</strong> {describeActivity(ev, t)}{" "}
-              <strong style={{ color: "var(--accent)" }}>{ev.title}</strong>
+        {hasTaggedTitle ? (
+          <Link href={`/title/${ev.mediaType}/${ev.tmdbId}`} className="activity-card-link">
+            {thumb ? (
+              <img src={thumb} alt={ev.title} className="activity-thumb" loading="lazy" />
+            ) : (
+              <div className="activity-thumb poster-placeholder" />
+            )}
+            <div className="activity-body">
+              <div>
+                <strong>{liveActorName}</strong> {describeActivity(ev, t)}{" "}
+                <strong style={{ color: "var(--accent)" }}>{ev.title}</strong>
+              </div>
+              <div className="activity-time row-wrap" style={{ gap: 8 }}>
+                <span>{formatRelativeTime(ev.createdAt, locale)}</span>
+                {typeof ev.rating === "number" && ev.rating > 0 && (
+                  <span
+                    className="row-wrap tabular"
+                    style={{ gap: 3, color: "var(--accent)", fontWeight: 600 }}
+                  >
+                    <Star size={11} fill="currentColor" /> {ev.rating.toFixed(1)}
+                  </span>
+                )}
+                {ev.isSpoiler && (
+                  <span className="status-badge tone-crimson" style={{ padding: "1px 6px", fontSize: "0.66rem" }}>
+                    <EyeOff size={10} /> {t("title.spoilerBadge")}
+                  </span>
+                )}
+              </div>
             </div>
-            <div className="activity-time row-wrap" style={{ gap: 8 }}>
-              <span>{formatRelativeTime(ev.createdAt, locale)}</span>
-              {typeof ev.rating === "number" && ev.rating > 0 && (
-                <span
-                  className="row-wrap tabular"
-                  style={{ gap: 3, color: "var(--accent)", fontWeight: 600 }}
-                >
-                  <Star size={11} fill="currentColor" /> {ev.rating.toFixed(1)}
-                </span>
-              )}
+          </Link>
+        ) : (
+          <div className="activity-card-link">
+            {actorPhoto ? (
+              <img src={actorPhoto} alt={liveActorName} className="avatar-img" />
+            ) : (
+              <span className="avatar-fallback">
+                {liveActorName[0]?.toUpperCase() || <MessageSquareText size={14} />}
+              </span>
+            )}
+            <div className="activity-body">
+              <div>
+                <strong>{liveActorName}</strong>{" "}
+                <span className="muted">{describeActivity(ev, t)}</span>
+              </div>
+              <div className="activity-time row-wrap" style={{ gap: 8 }}>
+                <span>{formatRelativeTime(ev.createdAt, locale)}</span>
+                {ev.isSpoiler && (
+                  <span className="status-badge tone-crimson" style={{ padding: "1px 6px", fontSize: "0.66rem" }}>
+                    <EyeOff size={10} /> {t("title.spoilerBadge")}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
-        </Link>
+        )}
 
         {canDeleteActivity && (
           <button
@@ -197,6 +259,26 @@ export function CircleActivityCard({ ev, circleId }: CircleActivityCardProps) {
           </button>
         )}
       </div>
+
+      {/* Optional Post / Recommendation Message Bubble with Spoiler Blur */}
+      {ev.message && (
+        shouldBlurMessage ? (
+          <div className="spoiler-box" style={{ marginTop: 2 }}>
+            <p className="activity-post-message spoiler-blurred" aria-hidden="true">
+              {ev.message}
+            </p>
+            <button
+              type="button"
+              className="spoiler-reveal-btn"
+              onClick={() => setSpoilerRevealed(true)}
+            >
+              <Eye size={13} /> {t("activity.spoilerHiddenPost")}
+            </button>
+          </div>
+        ) : (
+          <p className="activity-post-message">{ev.message}</p>
+        )
+      )}
 
       {/* Compact Reactions + Reply Toggle Bar */}
       <div className="activity-reactions-bar">

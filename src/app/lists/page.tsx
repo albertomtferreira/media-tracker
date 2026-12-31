@@ -136,8 +136,8 @@ export default function SharedListsPage() {
             Shared watchlists belong to a circle. Create a new circle or redeem an invite link in
             the Circle tab to start collaborating.
           </p>
-          <Link href="/circle" className="btn btn-primary btn-sm">
-            Manage Circles
+          <Link href="/circle/manage" className="btn btn-primary btn-sm">
+            {t("header.manageCircles")}
           </Link>
         </div>
       ) : displayedLists.length === 0 ? (

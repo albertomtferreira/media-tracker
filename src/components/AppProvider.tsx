@@ -745,7 +745,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       try {
         const origin = window.location.origin.replace("127.0.0.1", "localhost");
         await sendSignInLinkToEmail(auth, trimmed, {
-          url: `${origin}/circle?linkEmail=1`,
+          url: `${origin}/preferences?tab=privacy&linkEmail=1`,
           handleCodeInApp: true,
         });
         window.localStorage.setItem(EMAIL_LINK_STORAGE_KEY, trimmed);

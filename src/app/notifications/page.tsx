@@ -169,7 +169,7 @@ export default function NotificationsPage() {
               <Trash2 size={15} /> {t("notif.clearRead")}
             </button>
           )}
-          <Link href="/circle#notifications" className="btn btn-secondary btn-sm">
+          <Link href="/preferences?tab=notifications" className="btn btn-secondary btn-sm">
             <Settings size={15} /> {t("header.preferences")}
           </Link>
         </div>

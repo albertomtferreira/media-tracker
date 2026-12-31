@@ -236,7 +236,9 @@ export type ActivityAction =
   | "rated"
   | "reviewed"
   | "added_to_watchlist"
-  | "added_to_shared_list";
+  | "added_to_shared_list"
+  | "post"
+  | "recommend";
 
 export interface ActivityComment {
   id: string;
@@ -261,10 +263,71 @@ export interface ActivityEvent {
   rating?: number;
   episodeLabel?: string;
   listName?: string;
+  message?: string;
+  isSpoiler?: boolean;
   reactions?: Record<string, string[]>;
   reactionNames?: Record<string, string>;
   commentsCount?: number;
   createdAt: string;
+}
+
+export interface CircleHubWatchingItem {
+  tmdbId: number;
+  mediaType: MediaType;
+  title: string;
+  posterPath?: string;
+  releaseYear?: string;
+  tmdbRating?: number;
+  watchers: { uid: string; name: string; photoURL?: string }[];
+  latestUpdatedAt: string;
+}
+
+export interface CircleHubTopRatedItem {
+  tmdbId: number;
+  mediaType: MediaType;
+  title: string;
+  posterPath?: string;
+  releaseYear?: string;
+  avgRating: number;
+  raterCount: number;
+  raters: { uid: string; name: string; rating: number }[];
+  latestUpdatedAt: string;
+}
+
+export interface CircleHubMemberBadge {
+  uid: string;
+  name: string;
+  photoURL?: string;
+  role: UserRole;
+  watchingCount: number;
+  matchPercent: number | null;
+}
+
+export interface CircleHubPayload {
+  circleId: string;
+  watchingNow: CircleHubWatchingItem[];
+  topRated: CircleHubTopRatedItem[];
+  members: CircleHubMemberBadge[];
+}
+
+export interface MemberSpotlightPayload {
+  uid: string;
+  name: string;
+  photoURL?: string;
+  role: UserRole;
+  region: string;
+  joinedAt: string;
+  matchPercent: number | null;
+  overlapCount: number;
+  currentlyWatching: MediaEntry[];
+  recentRatedReviews: MediaEntry[];
+  watchlistOverlaps: {
+    tmdbId: number;
+    mediaType: MediaType;
+    title: string;
+    posterPath?: string;
+    releaseYear?: string;
+  }[];
 }
 
 export interface TmdbMediaSummary {

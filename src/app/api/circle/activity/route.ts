@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { AuthError, getAdminDb, verifyRequestAuth } from "@/lib/firebase-admin";
+import { dispatchNotification } from "@/lib/notifications-server";
 import { getEffectiveNickname } from "@/lib/tracking";
 import type { ActivityAction, Circle, MediaType, UserProfile } from "@/lib/types";
 
@@ -11,6 +12,8 @@ const VALID_ACTIONS = new Set<ActivityAction>([
   "reviewed",
   "added_to_watchlist",
   "added_to_shared_list",
+  "post",
+  "recommend",
 ]);
 
 const DOC_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
@@ -37,32 +40,56 @@ export async function POST(request: Request) {
       rating?: number | null;
       episodeLabel?: string;
       listName?: string;
+      message?: string;
+      isSpoiler?: boolean;
       circleId?: string;
     };
 
     const action = body.action;
-    const tmdbId = Number(body.tmdbId);
-    const mediaType = body.mediaType;
-    const title = (body.title || "").trim().slice(0, 200);
+    if (!action || !VALID_ACTIONS.has(action)) {
+      return NextResponse.json({ error: "Invalid activity action." }, { status: 400 });
+    }
 
-    if (
-      !action ||
-      !VALID_ACTIONS.has(action) ||
-      !Number.isInteger(tmdbId) ||
-      tmdbId <= 0 ||
-      tmdbId > 999999999 ||
-      (mediaType !== "movie" && mediaType !== "tv") ||
-      !title
-    ) {
+    const isManualPost = action === "post" || action === "recommend";
+    const message = typeof body.message === "string" ? body.message.trim().slice(0, 400) : "";
+    const isSpoiler = Boolean(body.isSpoiler);
+
+    const rawTmdbId = Number(body.tmdbId);
+    const hasTaggedTitle =
+      Number.isInteger(rawTmdbId) &&
+      rawTmdbId > 0 &&
+      rawTmdbId <= 999999999 &&
+      (body.mediaType === "movie" || body.mediaType === "tv") &&
+      typeof body.title === "string" &&
+      body.title.trim().length > 0;
+
+    const tmdbId = hasTaggedTitle ? rawTmdbId : 0;
+    const mediaType: MediaType = body.mediaType === "tv" ? "tv" : "movie";
+    const title = hasTaggedTitle ? (body.title || "").trim().slice(0, 200) : "";
+
+    if (isManualPost) {
+      if (!message && !hasTaggedTitle) {
+        return NextResponse.json(
+          { error: "Write a message or tag a title to post." },
+          { status: 400 }
+        );
+      }
+      if (action === "recommend" && !hasTaggedTitle) {
+        return NextResponse.json(
+          { error: "A tagged title is required for recommendations." },
+          { status: 400 }
+        );
+      }
+    } else if (!hasTaggedTitle) {
       return NextResponse.json({ error: "Invalid activity payload." }, { status: 400 });
     }
 
     const hasListName = typeof body.listName === "string" && body.listName.trim().length > 0;
     const requestedCircleId = typeof body.circleId === "string" ? body.circleId.trim() : "";
 
-    if ((action === "added_to_shared_list" || hasListName) && !requestedCircleId) {
+    if ((isManualPost || action === "added_to_shared_list" || hasListName) && !requestedCircleId) {
       return NextResponse.json(
-        { error: "circleId is required for shared-list activity." },
+        { error: "circleId is required for circle posts and shared-list activity." },
         { status: 400 }
       );
     }
@@ -79,6 +106,7 @@ export async function POST(request: Request) {
     const profile = userSnap.data() as UserProfile;
 
     let targetCircleIds: string[] = [];
+    let targetCircleData: Omit<Circle, "id"> | null = null;
 
     if (requestedCircleId) {
       const circleSnap = await db.collection("circles").doc(requestedCircleId).get();
@@ -93,6 +121,7 @@ export async function POST(request: Request) {
         );
       }
       targetCircleIds = [requestedCircleId];
+      targetCircleData = circle;
     } else {
       const circlesSnap = await db
         .collection("circles")
@@ -101,19 +130,20 @@ export async function POST(request: Request) {
       targetCircleIds = circlesSnap.docs.map((d) => d.id);
     }
 
-    // Respect user's global + per-circle activity opt-in / opt-out preferences
-    const allowedCircleIds = targetCircleIds.filter((cId) =>
-      canPublishToCircle(profile, cId)
-    );
+    // Manual posts inside a specific circle are explicit user actions; automatic watch logs obey privacy prefs
+    const allowedCircleIds = isManualPost
+      ? targetCircleIds
+      : targetCircleIds.filter((cId) => canPublishToCircle(profile, cId));
 
     if (allowedCircleIds.length === 0) {
       return NextResponse.json({ ok: true, postedTo: 0, suppressed: true });
     }
 
+    const actorName = getEffectiveNickname(profile);
     const now = new Date().toISOString();
     const baseEvent: Record<string, unknown> = {
       actorId: profile.uid,
-      actorName: getEffectiveNickname(profile),
+      actorName,
       actorPhotoURL: profile.photoURL || "",
       action,
       tmdbId,
@@ -141,6 +171,12 @@ export async function POST(request: Request) {
     if (typeof body.listName === "string" && body.listName.trim()) {
       baseEvent.listName = body.listName.trim().slice(0, 100);
     }
+    if (isManualPost && message) {
+      baseEvent.message = message;
+    }
+    if (isManualPost && isSpoiler) {
+      baseEvent.isSpoiler = true;
+    }
 
     const targets = allowedCircleIds.slice(0, 50);
     const batch = db.batch();
@@ -152,6 +188,33 @@ export async function POST(request: Request) {
       });
     }
     await batch.commit();
+
+    // Send opt-in circle notifications for manual posts/recommendations (never leaking spoiler text!)
+    if (isManualPost && targetCircleData && requestedCircleId) {
+      const recipients = targetCircleData.memberIds.filter((uid) => uid !== decoded.uid);
+      const notifTitle =
+        hasTaggedTitle && action === "recommend"
+          ? `${actorName} recommended ${title}`
+          : `${actorName} posted in ${targetCircleData.name}`;
+      const notifBody = isSpoiler
+        ? `Contains spoilers — open ${targetCircleData.name} to reveal.`
+        : message || `Recommended ${title} in ${targetCircleData.name}.`;
+
+      await Promise.all(
+        recipients.map((uid) =>
+          dispatchNotification({
+            recipientId: uid,
+            category: "activity_interaction",
+            title: notifTitle,
+            body: notifBody,
+            url: "/circle",
+            posterPath: typeof body.posterPath === "string" ? body.posterPath : "",
+            actorName,
+            ...(hasTaggedTitle ? { tmdbId, mediaType } : {}),
+          }).catch(() => {})
+        )
+      );
+    }
 
     return NextResponse.json({ ok: true, postedTo: targets.length });
   } catch (err) {

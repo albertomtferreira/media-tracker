@@ -710,7 +710,7 @@ export default function HomePage() {
                     <Tv size={12} /> {t("home.onMyServices")}
                   </button>
                 )}
-                <Link href="/circle#taste" className="section-link">
+                <Link href="/preferences?tab=taste" className="section-link">
                   {t("home.tuneTaste")}
                 </Link>
                 <Link href="/discover?mode=for_you" className="section-link">
@@ -770,7 +770,7 @@ export default function HomePage() {
                 : t("home.circleActivity")}
             </h2>
             <Link href="/circle" className="section-link">
-              {t("common.manage")}
+              {t("home.viewFullCircle")}
             </Link>
           </div>
 
@@ -779,7 +779,7 @@ export default function HomePage() {
               <p className="muted" style={{ margin: 0, fontSize: "0.88rem" }}>
                 {t("home.noCircleBody")}
               </p>
-              <Link href="/circle" className="btn btn-primary btn-sm" style={{ alignSelf: "flex-start" }}>
+              <Link href="/circle/manage" className="btn btn-primary btn-sm" style={{ alignSelf: "flex-start" }}>
                 {t("header.manageCircles")}
               </Link>
             </div>
@@ -791,13 +791,22 @@ export default function HomePage() {
             </div>
           ) : (
             <div className="activity-list">
-              {recentActivity.slice(0, 15).map((ev) => (
+              {recentActivity.slice(0, 5).map((ev) => (
                 <CircleActivityCard
                   key={ev.id}
                   ev={ev}
                   circleId={activeCircle.id}
                 />
               ))}
+              {recentActivity.length > 5 && (
+                <Link
+                  href="/circle"
+                  className="btn btn-ghost btn-sm"
+                  style={{ width: "100%", justifyContent: "center" }}
+                >
+                  {t("home.viewFullCircle")} →
+                </Link>
+              )}
             </div>
           )}
         </aside>

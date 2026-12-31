@@ -106,6 +106,50 @@ export async function logActivity(params: {
   }
 }
 
+export async function postCircleMessage(params: {
+  circleId: string;
+  message: string;
+  isSpoiler?: boolean;
+  taggedTitle?: {
+    tmdbId: number;
+    mediaType: MediaType;
+    title: string;
+    posterPath?: string | null;
+  } | null;
+}): Promise<{ ok: boolean; error?: string }> {
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) {
+    return { ok: false, error: "Please sign in first." };
+  }
+  const hasTag = Boolean(params.taggedTitle && params.taggedTitle.tmdbId > 0);
+  const res = await fetch("/api/circle/activity", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({
+      action: hasTag ? "recommend" : "post",
+      circleId: params.circleId,
+      message: params.message.trim().slice(0, 400),
+      isSpoiler: Boolean(params.isSpoiler),
+      ...(hasTag && params.taggedTitle
+        ? {
+            tmdbId: params.taggedTitle.tmdbId,
+            mediaType: params.taggedTitle.mediaType,
+            title: params.taggedTitle.title.slice(0, 200),
+            posterPath: params.taggedTitle.posterPath || "",
+          }
+        : {}),
+    }),
+  });
+  const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+  if (!res.ok) {
+    return { ok: false, error: data.error || "Could not publish post." };
+  }
+  return { ok: true };
+}
+
 export async function saveMediaEntry(params: {
   profile: UserProfile;
   existing?: MediaEntry | null;

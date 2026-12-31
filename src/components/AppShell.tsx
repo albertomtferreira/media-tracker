@@ -309,7 +309,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     </div>
                     <div className="circle-switcher-foot">
                       <Link
-                        href="/circle"
+                        href="/circle/manage"
                         className="section-link"
                         onClick={() => setCircleMenuOpen(false)}
                       >
@@ -408,7 +408,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         {t("header.openNotifCenter")}
                       </Link>
                       <Link
-                        href="/circle#notifications"
+                        href="/preferences?tab=notifications"
                         className="muted"
                         style={{ fontSize: "0.8rem" }}
                         onClick={() => setBellOpen(false)}
@@ -586,7 +586,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         )}
 
                         <Link
-                          href="/circle"
+                          href="/circle/manage"
+                          role="menuitem"
+                          className="circle-switcher-item user-menu-item"
+                          onClick={() => setUserMenuOpen(false)}
+                        >
+                          <Users size={15} />
+                          <span>{t("header.myCircles")}</span>
+                        </Link>
+
+                        <Link
+                          href="/preferences"
                           role="menuitem"
                           className="circle-switcher-item user-menu-item"
                           onClick={() => setUserMenuOpen(false)}
