@@ -174,6 +174,10 @@ export interface AppNotification {
   category: NotificationCategory;
   title: string;
   body: string;
+  titleKey?: string;
+  titleParams?: Record<string, string | number>;
+  bodyKey?: string;
+  bodyParams?: Record<string, string | number>;
   url: string;
   posterPath?: string;
   actorName?: string;

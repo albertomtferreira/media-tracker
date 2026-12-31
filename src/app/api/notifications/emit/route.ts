@@ -130,11 +130,27 @@ export async function POST(request: Request) {
           const safeEntryPoster =
             typeof entry.posterPath === "string" ? entry.posterPath.slice(0, 300) : "";
           const actorNick = getEffectiveNickname(actor);
+          const bodyKey =
+            rating !== null && hasNote
+              ? ("notif.msg.friendReview.ratedAndReviewed" as const)
+              : rating !== null
+                ? ("notif.msg.friendReview.rated" as const)
+                : hasNote
+                  ? ("notif.msg.friendReview.reviewed" as const)
+                  : ("notif.msg.friendReview.updated" as const);
+          const bodyParams: Record<string, string | number> =
+            rating !== null
+              ? { actor: actorNick, rating: rating.toFixed(1), title }
+              : { actor: actorNick, title };
           const res = await dispatchNotification({
             recipientId: entry.ownerId,
             category: "friend_review",
             title: `${actorNick} on ${title}`,
             body: `${actorNick} ${verb} for ${title}.`,
+            titleKey: "notif.msg.friendReview.title",
+            titleParams: { actor: actorNick, title },
+            bodyKey,
+            bodyParams,
             url: `/title/${mediaType}/${tmdbId}`,
             posterPath: posterPath || safeEntryPoster,
             actorName: actorNick,
@@ -206,6 +222,10 @@ export async function POST(request: Request) {
               category: "shared_list",
               title: `Added to ${list.name}`,
               body: `${actorNick} added "${title}" to ${list.name}.`,
+              titleKey: "notif.msg.listAdded.title",
+              titleParams: { list: list.name },
+              bodyKey: "notif.msg.listAdded.body",
+              bodyParams: { actor: actorNick, title, list: list.name },
               url: `/lists/${listSnap.id}`,
               posterPath,
               actorName: actorNick,
@@ -258,6 +278,10 @@ export async function POST(request: Request) {
               category: "shared_list",
               title: `New shared list: ${list.name}`,
               body: `${actorNick} invited you to the collaborative list "${list.name}".`,
+              titleKey: "notif.msg.listCreated.title",
+              titleParams: { list: list.name },
+              bodyKey: "notif.msg.listCreated.body",
+              bodyParams: { actor: actorNick, list: list.name },
               url: `/lists/${listSnap.id}`,
               actorName: actorNick,
             });

@@ -26,6 +26,7 @@ import {
   isStandalonePwa,
   subscribeCurrentDevice,
 } from "@/lib/push-client";
+import { localizeNotification } from "@/lib/notification-i18n";
 import { formatRelativeTime, tmdbImageUrl } from "@/lib/tracking";
 import type { I18nKey } from "@/lib/i18n";
 import type { NotificationCategory } from "@/lib/types";
@@ -256,6 +257,7 @@ export default function NotificationsPage() {
               tone: "slate",
             };
             const thumb = tmdbImageUrl(n.posterPath, "w185");
+            const localized = localizeNotification(n, t);
             return (
               <div
                 key={n.id}
@@ -285,9 +287,9 @@ export default function NotificationsPage() {
                       </span>
                       {!n.read && <span className="unread-dot" />}
                     </div>
-                    <div style={{ fontWeight: 700, fontSize: "0.96rem" }}>{n.title}</div>
+                    <div style={{ fontWeight: 700, fontSize: "0.96rem" }}>{localized.title}</div>
                     <div className="secondary" style={{ fontSize: "0.88rem" }}>
-                      {n.body}
+                      {localized.body}
                     </div>
                   </div>
                 </Link>

@@ -1,4 +1,4 @@
-const APP_CACHE = "reelcircle-app-v2";
+const APP_CACHE = "reelcircle-app-v3";
 const IMG_CACHE = "reelcircle-img-v2";
 const MAX_IMG_ENTRIES = 120;
 

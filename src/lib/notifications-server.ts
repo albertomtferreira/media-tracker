@@ -1,6 +1,7 @@
 import * as webpush from "web-push";
 import { getAdminDb } from "./firebase-admin";
 import { VAPID_PUBLIC_KEY } from "./vapid-public";
+import { normalizeLocale, translate, type I18nKey } from "./i18n";
 import {
   DEFAULT_NOTIFICATION_PREFS,
   type MediaType,
@@ -81,6 +82,10 @@ export interface DispatchNotificationInput {
   category: NotificationCategory;
   title: string;
   body: string;
+  titleKey?: I18nKey;
+  titleParams?: Record<string, string | number>;
+  bodyKey?: I18nKey;
+  bodyParams?: Record<string, string | number>;
   url: string;
   posterPath?: string;
   actorName?: string;
@@ -107,18 +112,30 @@ export async function dispatchNotification(
     return { created: false, pushSent: 0, pushFailed: 0 };
   }
 
+  const recipientLocale = normalizeLocale(profile.language);
+  const resolvedTitle = input.titleKey
+    ? translate(recipientLocale, input.titleKey, input.titleParams)
+    : input.title;
+  const resolvedBody = input.bodyKey
+    ? translate(recipientLocale, input.bodyKey, input.bodyParams)
+    : input.body;
+
   const now = new Date().toISOString();
   const docData: Record<string, unknown> = {
     recipientId: input.recipientId,
     category: input.category,
-    title: input.title.slice(0, 140),
-    body: input.body.slice(0, 400),
+    title: resolvedTitle.slice(0, 140),
+    body: resolvedBody.slice(0, 400),
     url: input.url.slice(0, 300),
     posterPath: (input.posterPath || "").slice(0, 300),
     actorName: (input.actorName || "").slice(0, 80),
     read: false,
     createdAt: now,
   };
+  if (input.titleKey) docData.titleKey = input.titleKey;
+  if (input.titleParams) docData.titleParams = input.titleParams;
+  if (input.bodyKey) docData.bodyKey = input.bodyKey;
+  if (input.bodyParams) docData.bodyParams = input.bodyParams;
   if (typeof input.tmdbId === "number") docData.tmdbId = input.tmdbId;
   if (input.mediaType) docData.mediaType = input.mediaType;
 
@@ -139,8 +156,8 @@ export async function dispatchNotification(
 
     const payload = JSON.stringify({
       id: ref.id,
-      title: input.title.slice(0, 140),
-      body: input.body.slice(0, 240),
+      title: resolvedTitle.slice(0, 140),
+      body: resolvedBody.slice(0, 240),
       url: input.url,
       icon: "/icon.svg",
       badge: "/icon.svg",

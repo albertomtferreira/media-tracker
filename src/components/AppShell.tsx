@@ -37,6 +37,7 @@ import {
   updateUserPreferences,
 } from "@/lib/firestore-actions";
 import { SUPPORTED_LOCALES, type I18nKey } from "@/lib/i18n";
+import { localizeNotification } from "@/lib/notification-i18n";
 import {
   formatRelativeTime,
   getEffectiveNickname,
@@ -368,6 +369,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       <div className="notif-popover-list">
                         {notifications.slice(0, 6).map((n) => {
                           const thumb = tmdbImageUrl(n.posterPath, "w185");
+                          const localized = localizeNotification(n, t);
                           return (
                             <Link
                               key={n.id}
@@ -386,13 +388,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                                 </span>
                               )}
                               <div className="notif-mini-body">
-                                <div className="notif-mini-title">{n.title}</div>
-                                <div className="notif-mini-text">{n.body}</div>
+                                <div className="notif-mini-title">{localized.title}</div>
+                                <div className="notif-mini-text">{localized.body}</div>
                                 <div className="notif-mini-time">
                                   {formatRelativeTime(n.createdAt, locale)}
                                 </div>
                               </div>
-                              {!n.read && <span className="unread-dot" aria-label="Unread" />}
+                              {!n.read && <span className="unread-dot" aria-label={t("notif.unread")} />}
                             </Link>
                           );
                         })}

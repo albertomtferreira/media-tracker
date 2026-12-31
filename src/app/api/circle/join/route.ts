@@ -173,6 +173,10 @@ export async function POST(request: Request) {
               category: "invite",
               title: `${outcome.profile.displayName} joined ${outcome.circle.name}`,
               body: `${outcome.profile.displayName} redeemed invite code ${code} to join "${outcome.circle.name}".`,
+              titleKey: "notif.msg.joined.title",
+              titleParams: { actor: outcome.profile.displayName, circle: outcome.circle.name },
+              bodyKey: "notif.msg.joined.body",
+              bodyParams: { actor: outcome.profile.displayName, code, circle: outcome.circle.name },
               url: "/circle",
               actorName: outcome.profile.displayName,
             })

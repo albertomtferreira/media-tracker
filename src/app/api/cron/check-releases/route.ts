@@ -243,12 +243,13 @@ export async function POST(request: Request) {
           if (!notifiedKeys.has(dedupKey)) {
             const isBatch = newlyAired.length > 1;
             const firstEp = newlyAired[0];
+            const epLabel = formatEpisodeLabel(firstEp.seasonNumber, firstEp.episodeNumber);
             const notifTitle = isBatch
               ? `${detail.title}: ${newlyAired.length} new episodes out`
               : `New episode: ${detail.title}`;
             const notifBody = isBatch
               ? `Season ${seasonNum} dropped ${newlyAired.length} episodes — ready in your Up Next queue.`
-              : `${formatEpisodeLabel(firstEp.seasonNumber, firstEp.episodeNumber)} "${firstEp.name}" is out now.`;
+              : `${epLabel} "${firstEp.name}" is out now.`;
 
             const res = await dispatchNotification({
               recipientId: user.uid,
@@ -256,6 +257,14 @@ export async function POST(request: Request) {
               category: "episode",
               title: notifTitle,
               body: notifBody,
+              titleKey: isBatch ? "notif.msg.epBatch.title" : "notif.msg.epSingle.title",
+              titleParams: isBatch
+                ? { title: detail.title, n: newlyAired.length }
+                : { title: detail.title },
+              bodyKey: isBatch ? "notif.msg.epBatch.body" : "notif.msg.epSingle.body",
+              bodyParams: isBatch
+                ? { season: seasonNum, n: newlyAired.length }
+                : { ep: epLabel, name: firstEp.name },
               url: `/title/tv/${entry.tmdbId}`,
               posterPath: detail.posterPath || entry.posterPath || "",
               tmdbId: entry.tmdbId,
@@ -283,6 +292,10 @@ export async function POST(request: Request) {
               category: "premiere",
               title: `Premieres tomorrow: ${detail.title}`,
               body: `Season ${premiereTomorrow.seasonNumber} begins tomorrow (${tomorrow}).`,
+              titleKey: "notif.msg.premiereTv.title",
+              titleParams: { title: detail.title },
+              bodyKey: "notif.msg.premiereTv.body",
+              bodyParams: { season: premiereTomorrow.seasonNumber, date: tomorrow },
               url: `/title/tv/${entry.tmdbId}`,
               posterPath: detail.posterPath || entry.posterPath || "",
               tmdbId: entry.tmdbId,
@@ -307,6 +320,10 @@ export async function POST(request: Request) {
             category: "premiere",
             title: `Releases tomorrow: ${detail.title}`,
             body: `"${detail.title}" from your Want to Watch list releases tomorrow.`,
+            titleKey: "notif.msg.premiereMovie.title",
+            titleParams: { title: detail.title },
+            bodyKey: "notif.msg.premiereMovie.body",
+            bodyParams: { title: detail.title },
             url: `/title/movie/${entry.tmdbId}`,
             posterPath: detail.posterPath || entry.posterPath || "",
             tmdbId: entry.tmdbId,
@@ -346,6 +363,10 @@ export async function POST(request: Request) {
             category: "streaming",
             title: `Now streaming: ${detail.title}`,
             body: `Available to stream in ${region} on ${uniqueNames.join(", ")}.`,
+            titleKey: "notif.msg.streaming.title",
+            titleParams: { title: detail.title },
+            bodyKey: "notif.msg.streaming.body",
+            bodyParams: { region, providers: uniqueNames.join(", ") },
             url: `/title/${entry.mediaType}/${entry.tmdbId}`,
             posterPath: detail.posterPath || entry.posterPath || "",
             tmdbId: entry.tmdbId,
@@ -435,6 +456,14 @@ export async function POST(request: Request) {
             body: `${person.name} (${credit.roleLabel}) — ${
               credit.mediaType === "tv" ? "TV series" : "movie"
             } ${isToday ? "releases today" : `releases tomorrow (${credit.releaseDate})`}.`,
+            titleKey: isToday ? "notif.msg.personToday.title" : "notif.msg.personTomorrow.title",
+            titleParams: { title: credit.title, person: person.name },
+            bodyKey: isToday
+              ? "notif.msg.personReleaseToday.body"
+              : "notif.msg.personReleaseTomorrow.body",
+            bodyParams: isToday
+              ? { person: person.name, role: credit.roleLabel }
+              : { person: person.name, role: credit.roleLabel, date: credit.releaseDate },
             url: `/title/${credit.mediaType}/${credit.tmdbId}`,
             posterPath: credit.posterPath || person.profilePath || "",
             tmdbId: credit.tmdbId,
@@ -457,6 +486,10 @@ export async function POST(request: Request) {
         if (newlyAnnounced.length > 0) {
           const first = newlyAnnounced[0];
           const isMulti = newlyAnnounced.length > 1;
+          const multiTitles = newlyAnnounced
+            .slice(0, 3)
+            .map((c) => c.title)
+            .join(", ");
           const res = await dispatchNotification({
             recipientId: user.uid,
             recipientProfile: user,
@@ -465,13 +498,26 @@ export async function POST(request: Request) {
               ? `${person.name}: ${newlyAnnounced.length} new upcoming projects`
               : `New project: ${person.name} in ${first.title}`,
             body: isMulti
-              ? `Added to TMDB credits: ${newlyAnnounced
-                  .slice(0, 3)
-                  .map((c) => c.title)
-                  .join(", ")}.`
+              ? `Added to TMDB credits: ${multiTitles}.`
               : `${person.name} (${first.roleLabel}) was added to "${first.title}"${
                   first.releaseYear ? ` (${first.releaseYear})` : ""
                 }.`,
+            titleKey: isMulti
+              ? "notif.msg.personProjectMany.title"
+              : "notif.msg.personProjectOne.title",
+            titleParams: isMulti
+              ? { person: person.name, n: newlyAnnounced.length }
+              : { person: person.name, title: first.title },
+            bodyKey: isMulti
+              ? "notif.msg.personProjectMany.body"
+              : "notif.msg.personProjectOne.body",
+            bodyParams: isMulti
+              ? { titles: multiTitles }
+              : {
+                  person: person.name,
+                  role: first.roleLabel,
+                  datePart: first.releaseYear ? ` (${first.releaseYear})` : "",
+                },
             url: isMulti
               ? `/person/${person.id}`
               : `/title/${first.mediaType}/${first.tmdbId}`,
@@ -544,6 +590,14 @@ export async function POST(request: Request) {
             body: `${person.name}'s ${
               credit.mediaType === "tv" ? "series" : "film"
             } is now on ${uniqueNames.join(", ")} in ${region}.`,
+            titleKey: "notif.msg.personStreaming.title",
+            titleParams: { title: detail.title, person: person.name },
+            bodyKey: "notif.msg.personStreaming.body",
+            bodyParams: {
+              person: person.name,
+              providers: uniqueNames.join(", "),
+              region,
+            },
             url: `/title/${credit.mediaType}/${credit.tmdbId}`,
             posterPath: detail.posterPath || credit.posterPath || "",
             tmdbId: credit.tmdbId,

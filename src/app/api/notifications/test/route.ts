@@ -16,6 +16,8 @@ export async function POST(request: Request) {
       category: "episode",
       title: "ReelCircle Test Notification",
       body: "Notifications are working! You'll see new episodes, streaming drops, and circle updates here.",
+      titleKey: "notif.msg.test.title",
+      bodyKey: "notif.msg.test.body",
       url: "/notifications",
       skipCategoryCheck: true,
     });

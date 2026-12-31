@@ -192,10 +192,10 @@ export async function POST(request: Request) {
     // Send opt-in circle notifications for manual posts/recommendations (never leaking spoiler text!)
     if (isManualPost && targetCircleData && requestedCircleId) {
       const recipients = targetCircleData.memberIds.filter((uid) => uid !== decoded.uid);
-      const notifTitle =
-        hasTaggedTitle && action === "recommend"
-          ? `${actorName} recommended ${title}`
-          : `${actorName} posted in ${targetCircleData.name}`;
+      const isRecommend = hasTaggedTitle && action === "recommend";
+      const notifTitle = isRecommend
+        ? `${actorName} recommended ${title}`
+        : `${actorName} posted in ${targetCircleData.name}`;
       const notifBody = isSpoiler
         ? `Contains spoilers — open ${targetCircleData.name} to reveal.`
         : message || `Recommended ${title} in ${targetCircleData.name}.`;
@@ -207,6 +207,21 @@ export async function POST(request: Request) {
             category: "activity_interaction",
             title: notifTitle,
             body: notifBody,
+            titleKey: isRecommend ? "notif.msg.postRecommend.title" : "notif.msg.post.title",
+            titleParams: isRecommend
+              ? { actor: actorName, title }
+              : { actor: actorName, circle: targetCircleData.name },
+            ...(isSpoiler
+              ? {
+                  bodyKey: "notif.msg.postSpoiler.body" as const,
+                  bodyParams: { circle: targetCircleData.name },
+                }
+              : !message
+                ? {
+                    bodyKey: "notif.msg.postRecommend.body" as const,
+                    bodyParams: { title, circle: targetCircleData.name },
+                  }
+                : {}),
             url: "/circle",
             posterPath: typeof body.posterPath === "string" ? body.posterPath : "",
             actorName,
