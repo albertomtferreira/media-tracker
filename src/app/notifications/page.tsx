@@ -27,19 +27,20 @@ import {
   subscribeCurrentDevice,
 } from "@/lib/push-client";
 import { formatRelativeTime, tmdbImageUrl } from "@/lib/tracking";
+import type { I18nKey } from "@/lib/i18n";
 import type { NotificationCategory } from "@/lib/types";
 
 type FilterTab = "all" | "unread" | "releases" | "circle";
 
-const CATEGORY_LABELS: Record<NotificationCategory, { label: string; tone: string }> = {
-  episode: { label: "New Episode", tone: "emerald" },
-  premiere: { label: "Premiere", tone: "sky" },
-  streaming: { label: "Streaming", tone: "gold" },
-  person_release: { label: "Followed Person", tone: "amber" },
-  shared_list: { label: "Shared List", tone: "amber" },
-  friend_review: { label: "Friend Review", tone: "slate" },
-  invite: { label: "Circle Invite", tone: "gold" },
-  activity_interaction: { label: "Circle Activity", tone: "sky" },
+const CATEGORY_META: Record<NotificationCategory, { labelKey: I18nKey; tone: string }> = {
+  episode: { labelKey: "notif.cat.episode", tone: "emerald" },
+  premiere: { labelKey: "notif.cat.premiere", tone: "sky" },
+  streaming: { labelKey: "notif.cat.streaming", tone: "gold" },
+  person_release: { labelKey: "notif.cat.person_release", tone: "amber" },
+  shared_list: { labelKey: "notif.cat.shared_list", tone: "amber" },
+  friend_review: { labelKey: "notif.cat.friend_review", tone: "slate" },
+  invite: { labelKey: "notif.cat.invite", tone: "gold" },
+  activity_interaction: { labelKey: "notif.cat.activity_interaction", tone: "sky" },
 };
 
 export default function NotificationsPage() {
@@ -104,9 +105,9 @@ export default function NotificationsPage() {
     setEnablingPush(false);
     if (res.ok) {
       setDeviceSubscribed(true);
-      setPushMessage("Push notifications enabled on this device!");
+      setPushMessage(t("notif.pushEnabledMsg"));
     } else {
-      setPushMessage(res.error || "Could not enable push notifications.");
+      setPushMessage(res.error || t("notif.pushFailedMsg"));
     }
   };
 
@@ -137,7 +138,11 @@ export default function NotificationsPage() {
       <div className="page-header" style={{ marginBottom: 8 }}>
         <div>
           <h1>{t("notif.title")}</h1>
-          <p className="page-subtitle">{t("notif.subtitle")}</p>
+          <p className="page-subtitle tabular">
+            {unreadCount > 0
+              ? t("notif.unreadSummary", { n: unreadCount })
+              : t("notif.allCaughtUpSummary")}
+          </p>
         </div>
         <div className="row-wrap">
           {unreadCount > 0 && (
@@ -161,7 +166,7 @@ export default function NotificationsPage() {
               className="btn btn-ghost btn-sm"
               onClick={() => void clearReadNotifications(readIds)}
             >
-              <Trash2 size={15} /> Clear read
+              <Trash2 size={15} /> {t("notif.clearRead")}
             </button>
           )}
           <Link href="/circle#notifications" className="btn btn-secondary btn-sm">
@@ -179,14 +184,10 @@ export default function NotificationsPage() {
             </span>
             <div>
               <div style={{ fontWeight: 700, fontSize: "0.95rem" }}>
-                {iosNeedsHomeScreen
-                  ? "Get iPhone push alerts via Home Screen"
-                  : "Enable Push Notifications on this device"}
+                {iosNeedsHomeScreen ? t("notif.pushIosTitle") : t("notif.pushTitle")}
               </div>
               <div className="muted" style={{ fontSize: "0.84rem" }}>
-                {iosNeedsHomeScreen
-                  ? "In Safari, tap Share → Add to Home Screen, then open ReelCircle from your Home Screen to enable native push alerts."
-                  : "Get instant pings when new episodes drop at 08:00 UK time, movies hit your streaming services, or friends update shared lists."}
+                {iosNeedsHomeScreen ? t("notif.pushIosBody") : t("notif.pushBody")}
               </div>
             </div>
           </div>
@@ -199,7 +200,7 @@ export default function NotificationsPage() {
                 disabled={enablingPush}
                 onClick={() => void handleEnablePush()}
               >
-                {enablingPush ? "Enabling..." : "Enable Push"}
+                {enablingPush ? t("notif.enablingPush") : t("notif.enablePush")}
               </button>
             )}
             <button
@@ -226,8 +227,8 @@ export default function NotificationsPage() {
           [
             ["all", `${t("notif.all")} (${notifications.length})`],
             ["unread", `${t("notif.unread")} (${unreadCount})`],
-            ["releases", t("calendar.filterEpisodes")],
-            ["circle", t("nav.circle")],
+            ["releases", t("notif.tabReleases")],
+            ["circle", t("notif.tabCircle")],
           ] as const
         ).map(([key, label]) => (
           <button
@@ -250,7 +251,10 @@ export default function NotificationsPage() {
       ) : (
         <div className="stack-sm">
           {filtered.map((n) => {
-            const cat = CATEGORY_LABELS[n.category] || { label: "Alert", tone: "slate" };
+            const cat = CATEGORY_META[n.category] || {
+              labelKey: "notif.cat.default" as I18nKey,
+              tone: "slate",
+            };
             const thumb = tmdbImageUrl(n.posterPath, "w185");
             return (
               <div
@@ -273,7 +277,9 @@ export default function NotificationsPage() {
                   )}
                   <div className="stack-sm" style={{ gap: 4, flex: 1, minWidth: 0 }}>
                     <div className="row-wrap" style={{ gap: 8 }}>
-                      <span className={`status-badge tone-${cat.tone}`}>{cat.label}</span>
+                      <span className={`status-badge tone-${cat.tone}`}>
+                        {t(cat.labelKey)}
+                      </span>
                       <span className="muted" style={{ fontSize: "0.78rem" }}>
                         {formatRelativeTime(n.createdAt, locale)}
                       </span>
@@ -289,8 +295,8 @@ export default function NotificationsPage() {
                 <button
                   type="button"
                   className="icon-btn"
-                  title="Delete notification"
-                  aria-label="Delete notification"
+                  title={t("notif.deleteLabel")}
+                  aria-label={t("notif.deleteLabel")}
                   onClick={() => void deleteNotification(n.id)}
                 >
                   <Trash2 size={15} />
