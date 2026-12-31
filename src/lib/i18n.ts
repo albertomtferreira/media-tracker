@@ -301,6 +301,22 @@ const enGB = {
   "stats.sharedTitles": "shared titles",
   "stats.signInTitle": "Watch Stats & Circle Compatibility",
   "stats.signInBody": "Sign in to view your watch hours, top genres, rating breakdown, and taste match with friends.",
+  "stats.timeRange": "Time range",
+  "stats.emptyGenres": "Log a few movies or series to see your favourite genres here.",
+  "stats.ratingHistogramAria": "Rating histogram from 1 to 10",
+  "stats.ratingTooltip": "{bucket}/10: {count} titles",
+  "stats.last12Months": "Last 12 Months Activity",
+  "stats.completedTooltip": "{month}: {count} completed",
+  "stats.noCircleMatch": "Join or create a circle to compare taste compatibility with friends.",
+  "stats.inviteForMatch": "Invite friends to {name} to see your Taste Match scores!",
+  "stats.sharedTitleOne": "{n} shared title",
+  "stats.sharedTitleMany": "{n} shared titles",
+  "stats.bothRated": "{n} both rated",
+  "stats.matchBadge": "{pct}% Match",
+  "stats.matchNew": "New",
+  "stats.followedTalent": "Followed Talent",
+  "stats.upcomingCount": "{n} upcoming",
+  "stats.loadError": "Could not load stats.",
 
   // Shared Lists
   "lists.title": "Shared Watchlists",
@@ -802,6 +818,22 @@ const ptPT: Dictionary = {
   "stats.sharedTitles": "títulos em comum",
   "stats.signInTitle": "Estatísticas e Afinidade do Círculo",
   "stats.signInBody": "Inicia sessão para veres horas vistas, géneros favoritos, notas e compatibilidade com amigos.",
+  "stats.timeRange": "Período",
+  "stats.emptyGenres": "Regista alguns filmes ou séries para veres aqui os teus géneros favoritos.",
+  "stats.ratingHistogramAria": "Histograma de avaliações de 1 a 10",
+  "stats.ratingTooltip": "{bucket}/10: {count} títulos",
+  "stats.last12Months": "Atividade dos Últimos 12 Meses",
+  "stats.completedTooltip": "{month}: {count} concluídos",
+  "stats.noCircleMatch": "Entra ou cria um círculo para comparares afinidade de gostos com amigos.",
+  "stats.inviteForMatch": "Convida amigos para {name} para veres a vossa Afinidade!",
+  "stats.sharedTitleOne": "{n} título em comum",
+  "stats.sharedTitleMany": "{n} títulos em comum",
+  "stats.bothRated": "{n} avaliados por ambos",
+  "stats.matchBadge": "{pct}% Afinidade",
+  "stats.matchNew": "Novo",
+  "stats.followedTalent": "Talento Seguido",
+  "stats.upcomingCount": "{n} em breve",
+  "stats.loadError": "Não foi possível carregar as estatísticas.",
 
   // Shared Lists
   "lists.title": "Listas Partilhadas",
@@ -1300,6 +1332,22 @@ const frFR: Dictionary = {
   "stats.sharedTitles": "titres communs",
   "stats.signInTitle": "Statistiques & Affinité du cercle",
   "stats.signInBody": "Connectez-vous pour voir vos heures de visionnage, vos genres préférés et votre affinité avec vos amis.",
+  "stats.timeRange": "Période",
+  "stats.emptyGenres": "Enregistrez quelques films ou séries pour voir vos genres favoris ici.",
+  "stats.ratingHistogramAria": "Histogramme des notes de 1 à 10",
+  "stats.ratingTooltip": "{bucket}/10 : {count} titres",
+  "stats.last12Months": "Activité des 12 derniers mois",
+  "stats.completedTooltip": "{month} : {count} terminés",
+  "stats.noCircleMatch": "Rejoignez ou créez un cercle pour comparer vos affinités avec vos amis.",
+  "stats.inviteForMatch": "Invitez des amis dans {name} pour voir vos scores d'affinité !",
+  "stats.sharedTitleOne": "{n} titre en commun",
+  "stats.sharedTitleMany": "{n} titres en commun",
+  "stats.bothRated": "{n} notés par tous les deux",
+  "stats.matchBadge": "{pct}% Affinité",
+  "stats.matchNew": "Nouveau",
+  "stats.followedTalent": "Talents suivis",
+  "stats.upcomingCount": "{n} à venir",
+  "stats.loadError": "Impossible de charger les statistiques.",
 
   // Shared Lists
   "lists.title": "Listes partagées",
@@ -1798,6 +1846,22 @@ const esES: Dictionary = {
   "stats.sharedTitles": "títulos en común",
   "stats.signInTitle": "Estadísticas y afinidad del círculo",
   "stats.signInBody": "Inicia sesión para ver horas vistas, géneros favoritos, notas y compatibilidad con amigos.",
+  "stats.timeRange": "Periodo",
+  "stats.emptyGenres": "Registra algunas películas o series para ver aquí tus géneros favoritos.",
+  "stats.ratingHistogramAria": "Histograma de valoraciones del 1 al 10",
+  "stats.ratingTooltip": "{bucket}/10: {count} títulos",
+  "stats.last12Months": "Actividad de los últimos 12 meses",
+  "stats.completedTooltip": "{month}: {count} completados",
+  "stats.noCircleMatch": "Únete o crea un círculo para comparar afinidad de gustos con amigos.",
+  "stats.inviteForMatch": "¡Invita a amigos a {name} para ver vuestra afinidad!",
+  "stats.sharedTitleOne": "{n} título en común",
+  "stats.sharedTitleMany": "{n} títulos en común",
+  "stats.bothRated": "{n} valorados por ambos",
+  "stats.matchBadge": "{pct}% Afinidad",
+  "stats.matchNew": "Nuevo",
+  "stats.followedTalent": "Talento seguido",
+  "stats.upcomingCount": "{n} próximos",
+  "stats.loadError": "No se pudieron cargar las estadísticas.",
 
   // Shared Lists
   "lists.title": "Listas compartidas",
@@ -2113,6 +2177,129 @@ export function getLocalizedSeriesStatus(
   if (!rawStatus) return "";
   const entry = SERIES_STATUS_MAP[rawStatus.trim().toLowerCase()];
   return entry ? entry[locale] || rawStatus : rawStatus;
+}
+
+const DEPARTMENT_MAP: Record<string, Record<AppLocale, string>> = {
+  acting: {
+    "en-GB": "Acting",
+    "pt-PT": "Interpretação",
+    "fr-FR": "Interprétation",
+    "es-ES": "Interpretación",
+  },
+  directing: {
+    "en-GB": "Directing",
+    "pt-PT": "Realização",
+    "fr-FR": "Réalisation",
+    "es-ES": "Dirección",
+  },
+  production: {
+    "en-GB": "Production",
+    "pt-PT": "Produção",
+    "fr-FR": "Production",
+    "es-ES": "Producción",
+  },
+  writing: {
+    "en-GB": "Writing",
+    "pt-PT": "Argumento",
+    "fr-FR": "Scénario",
+    "es-ES": "Guion",
+  },
+  creator: {
+    "en-GB": "Creator",
+    "pt-PT": "Criação",
+    "fr-FR": "Création",
+    "es-ES": "Creación",
+  },
+  sound: {
+    "en-GB": "Sound",
+    "pt-PT": "Som",
+    "fr-FR": "Son",
+    "es-ES": "Sonido",
+  },
+  camera: {
+    "en-GB": "Cinematography",
+    "pt-PT": "Fotografia",
+    "fr-FR": "Photographie",
+    "es-ES": "Fotografía",
+  },
+  editing: {
+    "en-GB": "Editing",
+    "pt-PT": "Montagem",
+    "fr-FR": "Montage",
+    "es-ES": "Montaje",
+  },
+  art: {
+    "en-GB": "Art",
+    "pt-PT": "Direção Artística",
+    "fr-FR": "Direction artistique",
+    "es-ES": "Dirección artística",
+  },
+  "visual effects": {
+    "en-GB": "Visual Effects",
+    "pt-PT": "Efeitos Visuais",
+    "fr-FR": "Effets visuels",
+    "es-ES": "Efectos visuales",
+  },
+};
+
+export function getLocalizedDepartment(
+  locale: AppLocale,
+  rawDepartment?: string | null
+): string {
+  if (!rawDepartment) return "";
+  const entry = DEPARTMENT_MAP[rawDepartment.trim().toLowerCase()];
+  return entry ? entry[locale] || rawDepartment : rawDepartment;
+}
+
+const GENRE_TRANSLATIONS: Record<AppLocale, string>[] = [
+  { "en-GB": "Action", "pt-PT": "Ação", "fr-FR": "Action", "es-ES": "Acción" },
+  { "en-GB": "Adventure", "pt-PT": "Aventura", "fr-FR": "Aventure", "es-ES": "Aventura" },
+  { "en-GB": "Action & Adventure", "pt-PT": "Ação e Aventura", "fr-FR": "Action & Aventure", "es-ES": "Acción y Aventura" },
+  { "en-GB": "Animation", "pt-PT": "Animação", "fr-FR": "Animation", "es-ES": "Animación" },
+  { "en-GB": "Comedy", "pt-PT": "Comédia", "fr-FR": "Comédie", "es-ES": "Comedia" },
+  { "en-GB": "Crime", "pt-PT": "Crime", "fr-FR": "Crime", "es-ES": "Crimen" },
+  { "en-GB": "Documentary", "pt-PT": "Documentário", "fr-FR": "Documentaire", "es-ES": "Documental" },
+  { "en-GB": "Drama", "pt-PT": "Drama", "fr-FR": "Drame", "es-ES": "Drama" },
+  { "en-GB": "Family", "pt-PT": "Família", "fr-FR": "Familial", "es-ES": "Familia" },
+  { "en-GB": "Fantasy", "pt-PT": "Fantasia", "fr-FR": "Fantastique", "es-ES": "Fantasía" },
+  { "en-GB": "History", "pt-PT": "História", "fr-FR": "Histoire", "es-ES": "Historia" },
+  { "en-GB": "Horror", "pt-PT": "Terror", "fr-FR": "Horreur", "es-ES": "Terror" },
+  { "en-GB": "Kids", "pt-PT": "Infantil", "fr-FR": "Enfants", "es-ES": "Infantil" },
+  { "en-GB": "Music", "pt-PT": "Música", "fr-FR": "Musique", "es-ES": "Música" },
+  { "en-GB": "Mystery", "pt-PT": "Mistério", "fr-FR": "Mystère", "es-ES": "Misterio" },
+  { "en-GB": "News", "pt-PT": "Notícias", "fr-FR": "Actualités", "es-ES": "Noticias" },
+  { "en-GB": "Reality", "pt-PT": "Reality", "fr-FR": "Télé-réalité", "es-ES": "Reality" },
+  { "en-GB": "Romance", "pt-PT": "Romance", "fr-FR": "Romance", "es-ES": "Romance" },
+  { "en-GB": "Science Fiction", "pt-PT": "Ficção Científica", "fr-FR": "Science-Fiction", "es-ES": "Ciencia ficción" },
+  { "en-GB": "Sci-Fi & Fantasy", "pt-PT": "Ficção Científica e Fantasia", "fr-FR": "Science-Fiction & Fantastique", "es-ES": "Ciencia ficción y Fantasía" },
+  { "en-GB": "Soap", "pt-PT": "Novela", "fr-FR": "Feuilleton", "es-ES": "Telenovela" },
+  { "en-GB": "Talk", "pt-PT": "Talk-show", "fr-FR": "Talk-show", "es-ES": "Talk-show" },
+  { "en-GB": "Thriller", "pt-PT": "Thriller", "fr-FR": "Thriller", "es-ES": "Suspense" },
+  { "en-GB": "TV Movie", "pt-PT": "Telefilme", "fr-FR": "Téléfilm", "es-ES": "Película de TV" },
+  { "en-GB": "War", "pt-PT": "Guerra", "fr-FR": "Guerre", "es-ES": "Bélica" },
+  { "en-GB": "War & Politics", "pt-PT": "Guerra e Política", "fr-FR": "Guerre & Politique", "es-ES": "Guerra y Política" },
+  { "en-GB": "Western", "pt-PT": "Faroeste", "fr-FR": "Western", "es-ES": "Western" },
+];
+
+const GENRE_LOOKUP = new Map<string, Record<AppLocale, string>>();
+for (const entry of GENRE_TRANSLATIONS) {
+  for (const label of Object.values(entry)) {
+    GENRE_LOOKUP.set(label.toLowerCase(), entry);
+  }
+}
+// Common TMDB alternate spellings
+GENRE_LOOKUP.set("acção", GENRE_TRANSLATIONS[0]);
+GENRE_LOOKUP.set("action & adventure", GENRE_TRANSLATIONS[2]);
+GENRE_LOOKUP.set("sci-fi & fantasy", GENRE_TRANSLATIONS[19]);
+GENRE_LOOKUP.set("cinema tv", GENRE_TRANSLATIONS[23]);
+
+export function getLocalizedGenreName(
+  locale: AppLocale,
+  rawGenre?: string | null
+): string {
+  if (!rawGenre) return "";
+  const entry = GENRE_LOOKUP.get(rawGenre.trim().toLowerCase());
+  return entry ? entry[locale] || rawGenre : rawGenre;
 }
 
 export function getLocaleShortCode(locale: AppLocale): string {

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   BarChart3,
@@ -11,11 +11,25 @@ import {
   Star,
   Tv,
   UserCheck,
-  Users,
 } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
+import { getLocalizedDepartment, getLocalizedGenreName } from "@/lib/i18n";
 import { tmdbImageUrl } from "@/lib/tracking";
 import type { WatchStatsPayload } from "@/lib/types";
+
+function formatMonthShort(ym: string, locale: string, fallback: string): string {
+  const parts = ym.split("-");
+  if (parts.length !== 2) return fallback;
+  const year = Number(parts[0]);
+  const month = Number(parts[1]);
+  if (!Number.isFinite(year) || !Number.isFinite(month)) return fallback;
+  const d = new Date(Date.UTC(year, month - 1, 1));
+  try {
+    return d.toLocaleDateString(locale, { month: "short", timeZone: "UTC" });
+  } catch {
+    return fallback;
+  }
+}
 
 export default function StatsPage() {
   const {
@@ -25,6 +39,7 @@ export default function StatsPage() {
     activeCircle,
     openSignInModal,
     getIdToken,
+    locale,
     t,
   } = useApp();
 
@@ -53,12 +68,12 @@ export default function StatsPage() {
           headers: { Authorization: `Bearer ${token}` },
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Could not load stats");
+        if (!res.ok) throw new Error(data.error || t("stats.loadError"));
         if (!cancelled) setStats(data as WatchStatsPayload);
       })
       .catch((err) => {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : "Failed to load watch stats");
+          setError(err instanceof Error ? err.message : t("stats.loadError"));
         }
       })
       .finally(() => {
@@ -68,7 +83,21 @@ export default function StatsPage() {
     return () => {
       cancelled = true;
     };
-  }, [firebaseUser, profile?.uid, activeCircle?.id, year, getIdToken]);
+  }, [firebaseUser, profile?.uid, activeCircle?.id, year, getIdToken, t]);
+
+  // Localize stored genre names and merge any cross-locale duplicates (e.g. "Action" + "Ação")
+  const localizedGenres = useMemo(() => {
+    if (!stats?.topGenres) return [];
+    const merged = new Map<string, number>();
+    for (const g of stats.topGenres) {
+      const label = getLocalizedGenreName(locale, g.name);
+      merged.set(label, (merged.get(label) || 0) + g.count);
+    }
+    return Array.from(merged.entries())
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 8);
+  }, [stats?.topGenres, locale]);
 
   if (!authLoading && !firebaseUser) {
     return (
@@ -83,7 +112,7 @@ export default function StatsPage() {
     );
   }
 
-  const maxGenreCount = Math.max(1, ...(stats?.topGenres.map((g) => g.count) || [1]));
+  const maxGenreCount = Math.max(1, ...(localizedGenres.map((g) => g.count) || [1]));
   const maxBucketCount = Math.max(1, ...(stats?.ratingHistogram.map((b) => b.count) || [1]));
   const maxMonthlyCount = Math.max(1, ...(stats?.monthlyActivity.map((m) => m.count) || [1]));
 
@@ -100,7 +129,7 @@ export default function StatsPage() {
           </p>
         </div>
 
-        <div className="pill-group" role="group" aria-label="Time range">
+        <div className="pill-group" role="group" aria-label={t("stats.timeRange")}>
           {(["all", String(currentYear), String(currentYear - 1)] as const).map((y) => (
             <button
               key={y}
@@ -184,13 +213,13 @@ export default function StatsPage() {
                 <h2 style={{ fontSize: "1.12rem", display: "inline-flex", alignItems: "center", gap: 8 }}>
                   <Sparkles size={17} style={{ color: "var(--accent)" }} /> {t("stats.topGenres")}
                 </h2>
-                {stats.topGenres.length === 0 ? (
+                {localizedGenres.length === 0 ? (
                   <p className="muted" style={{ margin: 0, fontSize: "0.86rem" }}>
-                    Log a few movies or series to see your favorite genres here.
+                    {t("stats.emptyGenres")}
                   </p>
                 ) : (
                   <div className="stack-sm">
-                    {stats.topGenres.map((g) => (
+                    {localizedGenres.map((g) => (
                       <div key={g.name} className="stats-bar-row">
                         <div className="row-between" style={{ fontSize: "0.85rem" }}>
                           <span style={{ fontWeight: 600 }}>{g.name}</span>
@@ -211,13 +240,21 @@ export default function StatsPage() {
               {/* Rating Distribution Histogram */}
               <section className="surface-card stack-md">
                 <h2 style={{ fontSize: "1.12rem", display: "inline-flex", alignItems: "center", gap: 8 }}>
-                  <Star size={17} style={{ color: "var(--accent)" }} /> Rating Distribution
+                  <Star size={17} style={{ color: "var(--accent)" }} /> {t("stats.ratingDist")}
                 </h2>
-                <div className="stats-histogram" role="img" aria-label="Rating histogram from 1 to 10">
+                <div
+                  className="stats-histogram"
+                  role="img"
+                  aria-label={t("stats.ratingHistogramAria")}
+                >
                   {stats.ratingHistogram.map((b) => {
                     const heightPct = b.count > 0 ? Math.max(10, Math.round((b.count / maxBucketCount) * 100)) : 3;
                     return (
-                      <div key={b.bucket} className="stats-hist-col" title={`${b.bucket}/10: ${b.count} titles`}>
+                      <div
+                        key={b.bucket}
+                        className="stats-hist-col"
+                        title={t("stats.ratingTooltip", { bucket: b.bucket, count: b.count })}
+                      >
                         <div className="stats-hist-count tabular">{b.count > 0 ? b.count : ""}</div>
                         <div className="stats-hist-bar-wrap">
                           <div
@@ -234,12 +271,17 @@ export default function StatsPage() {
 
               {/* Monthly Rhythm */}
               <section className="surface-card stack-md">
-                <h2 style={{ fontSize: "1.12rem" }}>Last 12 Months Activity</h2>
+                <h2 style={{ fontSize: "1.12rem" }}>{t("stats.last12Months")}</h2>
                 <div className="stats-histogram">
                   {stats.monthlyActivity.map((m) => {
                     const heightPct = m.count > 0 ? Math.max(12, Math.round((m.count / maxMonthlyCount) * 100)) : 4;
+                    const monthLabel = formatMonthShort(m.month, locale, m.label);
                     return (
-                      <div key={m.month} className="stats-hist-col" title={`${m.month}: ${m.count} completed`}>
+                      <div
+                        key={m.month}
+                        className="stats-hist-col"
+                        title={t("stats.completedTooltip", { month: m.month, count: m.count })}
+                      >
                         <div className="stats-hist-count tabular">{m.count > 0 ? m.count : ""}</div>
                         <div className="stats-hist-bar-wrap">
                           <div
@@ -247,7 +289,7 @@ export default function StatsPage() {
                             style={{ height: `${heightPct}%` }}
                           />
                         </div>
-                        <div className="stats-hist-label">{m.label}</div>
+                        <div className="stats-hist-label">{monthLabel}</div>
                       </div>
                     );
                   })}
@@ -260,7 +302,8 @@ export default function StatsPage() {
               <section className="surface-card stack-md">
                 <div className="row-between">
                   <h2 style={{ fontSize: "1.12rem", display: "inline-flex", alignItems: "center", gap: 8 }}>
-                    <HeartHandshake size={18} style={{ color: "var(--emerald)" }} /> Taste Match
+                    <HeartHandshake size={18} style={{ color: "var(--emerald)" }} />{" "}
+                    {t("stats.circleMatch")}
                   </h2>
                   {activeCircle && (
                     <span className="status-badge tone-sky">{activeCircle.name}</span>
@@ -269,12 +312,11 @@ export default function StatsPage() {
 
                 {!activeCircle ? (
                   <p className="muted" style={{ margin: 0, fontSize: "0.86rem" }}>
-                    Join or create a circle to compare taste compatibility with friends.
+                    {t("stats.noCircleMatch")}
                   </p>
                 ) : stats.compatibility.length === 0 ? (
                   <p className="muted" style={{ margin: 0, fontSize: "0.86rem" }}>
-                    Invite friends to <strong>{activeCircle.name}</strong> to see your Taste Match
-                    scores!
+                    {t("stats.inviteForMatch", { name: activeCircle.name })}
                   </p>
                 ) : (
                   <div className="stack-sm">
@@ -296,10 +338,11 @@ export default function StatsPage() {
                             <div>
                               <div style={{ fontWeight: 600 }}>{friend.displayName}</div>
                               <div className="muted" style={{ fontSize: "0.75rem" }}>
-                                {friend.overlapCount} shared title
-                                {friend.overlapCount === 1 ? "" : "s"}
+                                {friend.overlapCount === 1
+                                  ? t("stats.sharedTitleOne", { n: friend.overlapCount })
+                                  : t("stats.sharedTitleMany", { n: friend.overlapCount })}
                                 {friend.ratedOverlapCount > 0
-                                  ? ` · ${friend.ratedOverlapCount} both rated`
+                                  ? ` · ${t("stats.bothRated", { n: friend.ratedOverlapCount })}`
                                   : ""}
                               </div>
                             </div>
@@ -316,14 +359,23 @@ export default function StatsPage() {
                                 : "tone-sky"
                             }`}
                           >
-                            {friend.matchPercent !== null ? `${friend.matchPercent}% Match` : "New"}
+                            {friend.matchPercent !== null
+                              ? t("stats.matchBadge", { pct: friend.matchPercent })
+                              : t("stats.matchNew")}
                           </span>
                         </div>
 
                         {friend.sharedFavorites.length > 0 && (
                           <div className="stack-sm" style={{ gap: 4 }}>
-                            <div className="muted" style={{ fontSize: "0.72rem", fontWeight: 600 }}>
-                              BOTH LOVED
+                            <div
+                              className="muted"
+                              style={{
+                                fontSize: "0.72rem",
+                                fontWeight: 600,
+                                textTransform: "uppercase",
+                              }}
+                            >
+                              {t("stats.bothLoved")}
                             </div>
                             <div className="row-wrap" style={{ gap: 6 }}>
                               {friend.sharedFavorites.map((fav) => (
@@ -347,7 +399,8 @@ export default function StatsPage() {
               {stats.topPeople.length > 0 && (
                 <section className="surface-card stack-md">
                   <h2 style={{ fontSize: "1.08rem", display: "inline-flex", alignItems: "center", gap: 8 }}>
-                    <UserCheck size={17} style={{ color: "var(--accent)" }} /> Followed Talent ({stats.topPeople.length})
+                    <UserCheck size={17} style={{ color: "var(--accent)" }} />{" "}
+                    {t("stats.followedTalent")} ({stats.topPeople.length})
                   </h2>
                   <div className="stack-sm">
                     {stats.topPeople.map((p) => {
@@ -369,13 +422,13 @@ export default function StatsPage() {
                             <div>
                               <div style={{ fontWeight: 600, fontSize: "0.88rem" }}>{p.name}</div>
                               <div className="muted" style={{ fontSize: "0.74rem" }}>
-                                {p.knownForDepartment}
+                                {getLocalizedDepartment(locale, p.knownForDepartment)}
                               </div>
                             </div>
                           </div>
                           {p.upcomingCount > 0 && (
                             <span className="status-badge tone-amber">
-                              {p.upcomingCount} upcoming
+                              {t("stats.upcomingCount", { n: p.upcomingCount })}
                             </span>
                           )}
                         </Link>
