@@ -330,7 +330,7 @@ export function PersonDetailClient({ personId }: { personId: number }) {
             rel="noopener noreferrer"
             className="btn btn-secondary btn-sm"
           >
-            View on IMDb <ExternalLink size={13} />
+            {t("person.viewImdb")} <ExternalLink size={13} />
           </a>
         )}
       </div>
@@ -355,13 +355,16 @@ export function PersonDetailClient({ personId }: { personId: number }) {
             </span>
             {profile && watchedByMeCount > 0 && (
               <span className="status-badge tone-emerald tabular">
-                <CheckCircle2 size={12} /> You&apos;ve watched {watchedByMeCount} of{" "}
-                {allCombinedCredits.length}
+                <CheckCircle2 size={12} />{" "}
+                {t("person.watchedOf", {
+                  watched: watchedByMeCount,
+                  total: allCombinedCredits.length,
+                })}
               </span>
             )}
             {circleFollowers.length > 0 && (
               <span className="status-badge tone-sky">
-                <Users size={12} /> Followed in {activeCircle?.name || "your circle"} by{" "}
+                <Users size={12} /> {activeCircle?.name || t("nav.circle")}:{" "}
                 {circleFollowers
                   .slice(0, 3)
                   .map((f) => f.ownerName)
@@ -384,10 +387,10 @@ export function PersonDetailClient({ personId }: { personId: number }) {
             >
               {myFollow ? <UserCheck size={15} /> : <UserPlus size={15} />}
               {followBusy
-                ? "Updating..."
+                ? t("home.updating")
                 : myFollow
-                ? "Following"
-                : "Follow for New Releases"}
+                ? t("person.following")
+                : t("person.follow")}
             </button>
 
             {myFollow && (
@@ -405,7 +408,11 @@ export function PersonDetailClient({ personId }: { personId: number }) {
                 >
                   {(["all", "acting", "crew"] as const).map((rf) => (
                     <option key={rf} value={rf}>
-                      Track: {ROLE_FILTER_LABELS[rf]}
+                      {rf === "all"
+                        ? t("common.all")
+                        : rf === "acting"
+                        ? t("person.castCredits")
+                        : t("person.crewCredits")}
                     </option>
                   ))}
                 </select>
@@ -416,10 +423,10 @@ export function PersonDetailClient({ personId }: { personId: number }) {
                   className={`btn btn-sm ${myFollow.muted ? "btn-secondary" : "btn-ghost"}`}
                   disabled={followBusy}
                   onClick={() => void handleToggleMute()}
-                  title={myFollow.muted ? "Unmute alerts for this person" : "Mute alerts"}
+                  title={myFollow.muted ? t("title.alertsOn") : t("title.muteAlerts")}
                 >
                   {myFollow.muted ? <BellOff size={14} /> : <Bell size={14} />}
-                  {myFollow.muted ? "Muted" : "Mute Alerts"}
+                  {myFollow.muted ? t("title.muted") : t("title.muteAlerts")}
                 </button>
               </>
             )}
@@ -459,13 +466,13 @@ export function PersonDetailClient({ personId }: { personId: number }) {
                   style={{ background: "none", border: "none", cursor: "pointer", padding: 0 }}
                   onClick={() => setBioExpanded((v) => !v)}
                 >
-                  {bioExpanded ? "Show less" : "Read full biography"}
+                  {bioExpanded ? t("person.showLess") : t("person.readFullBio")}
                 </button>
               )}
             </div>
           ) : (
             <p className="muted" style={{ margin: 0 }}>
-              No biography available for {person.name} yet.
+              {t("person.noBio", { name: person.name })}
             </p>
           )}
         </div>
@@ -475,24 +482,24 @@ export function PersonDetailClient({ personId }: { personId: number }) {
       <section className="stack-md">
         <div className="row-between">
           <div>
-            <h2 style={{ fontSize: "1.25rem" }}>Filmography</h2>
+            <h2 style={{ fontSize: "1.25rem" }}>{t("person.knownFor")}</h2>
             <p className="muted" style={{ margin: "4px 0 0", fontSize: "0.85rem" }}>
-              Hover any title for a quick snapshot or to mark it watched directly.
+              {t("person.filmographyHint")}
             </p>
           </div>
           <Link href="/library?tab=following" className="section-link">
-            View Everyone You Follow
+            {t("person.viewFollowing")}
           </Link>
         </div>
 
         <div className="filter-bar" style={{ marginBottom: 4 }}>
-          <div className="pill-group" role="tablist" aria-label="Credit role filter">
+          <div className="pill-group" role="tablist" aria-label={t("person.knownFor")}>
             <button
               type="button"
               className={`pill-btn tabular ${tab === "all" ? "active" : ""}`}
               onClick={() => setTab("all")}
             >
-              All ({allCombinedCredits.length})
+              {t("common.all")} ({allCombinedCredits.length})
             </button>
             {person.castCredits.length > 0 && (
               <button
@@ -500,7 +507,7 @@ export function PersonDetailClient({ personId }: { personId: number }) {
                 className={`pill-btn tabular ${tab === "cast" ? "active" : ""}`}
                 onClick={() => setTab("cast")}
               >
-                Acting ({person.castCredits.length})
+                {t("person.castCredits")} ({person.castCredits.length})
               </button>
             )}
             {person.crewCredits.length > 0 && (
@@ -509,20 +516,24 @@ export function PersonDetailClient({ personId }: { personId: number }) {
                 className={`pill-btn tabular ${tab === "crew" ? "active" : ""}`}
                 onClick={() => setTab("crew")}
               >
-                Directing &amp; Producing ({person.crewCredits.length})
+                {t("person.crewCredits")} ({person.crewCredits.length})
               </button>
             )}
           </div>
 
           <div className="pill-group" role="group" aria-label="Media type">
-            {(["all", "movie", "tv"] as const).map((t) => (
+            {(["all", "movie", "tv"] as const).map((mt) => (
               <button
-                key={t}
+                key={mt}
                 type="button"
-                className={`pill-btn ${typeFilter === t ? "active" : ""}`}
-                onClick={() => setTypeFilter(t)}
+                className={`pill-btn ${typeFilter === mt ? "active" : ""}`}
+                onClick={() => setTypeFilter(mt)}
               >
-                {t === "all" ? "All" : t === "movie" ? "Movies" : "Series"}
+                {mt === "all"
+                  ? t("common.all")
+                  : mt === "movie"
+                  ? t("common.movies")
+                  : t("common.series")}
               </button>
             ))}
           </div>
@@ -532,18 +543,18 @@ export function PersonDetailClient({ personId }: { personId: number }) {
             className="select"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as SortOption)}
-            aria-label="Sort credits"
+            aria-label={t("person.knownFor")}
           >
-            <option value="popular">Most Popular</option>
-            <option value="newest">Newest First</option>
-            <option value="rating">Highest Rated</option>
+            <option value="popular">{t("person.sortPopular")}</option>
+            <option value="newest">{t("person.sortNewest")}</option>
+            <option value="rating">{t("person.sortRating")}</option>
           </select>
         </div>
 
         {displayedCredits.length === 0 ? (
           <div className="empty-state">
-            <h3>No credits match this filter</h3>
-            <p>Try switching between Movies, Series, or All credits.</p>
+            <h3>{t("person.noCredits")}</h3>
+            <p>{t("person.noCreditsHint")}</p>
           </div>
         ) : (
           <div className="poster-grid">

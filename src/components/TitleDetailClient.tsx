@@ -47,7 +47,7 @@ import {
   WATCH_STATUS_META,
   WATCH_STATUS_ORDER,
 } from "@/lib/tracking";
-import { getLocalizedStatusLabel } from "@/lib/i18n";
+import { getLocalizedSeriesStatus, getLocalizedStatusLabel } from "@/lib/i18n";
 import type {
   ActivityAction,
   MediaEntry,
@@ -324,7 +324,9 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
         nextEpisode,
         activityAction,
       });
-      setSaveFeedback(`Saved as ${WATCH_STATUS_META[newStatus].label}`);
+      setSaveFeedback(
+        t("title.savedAs", { status: getLocalizedStatusLabel(locale, newStatus) })
+      );
     } finally {
       setSaving(false);
     }
@@ -403,7 +405,7 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
         });
       }
 
-      setSaveFeedback("Rating, date & notes saved.");
+      setSaveFeedback(t("title.detailsSaved"));
     } finally {
       setSaving(false);
     }
@@ -483,7 +485,7 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
     setSaving(true);
     try {
       await removeMediaEntry(profile.uid, mediaType, tmdbId);
-      setSaveFeedback("Removed from your library.");
+      setSaveFeedback(t("title.removedFromLibrary"));
     } finally {
       setSaving(false);
     }
@@ -506,7 +508,7 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
       releaseYear: detail.releaseYear,
       tmdbRating: detail.tmdbRating,
     });
-    setListFeedback(`Added to "${list.name}"`);
+    setListFeedback(t("title.addedToList", { name: list.name }));
     setSelectedListId("");
   };
 
@@ -523,7 +525,7 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
     return (
       <div className="stack-md">
         <Link href="/discover" className="btn btn-ghost btn-sm" style={{ alignSelf: "flex-start" }}>
-          <ArrowLeft size={16} /> Back to Discover
+          <ArrowLeft size={16} /> {t("common.back")}
         </Link>
         <div className="alert-banner" role="alert">
           {errorMsg || "Title not found."}
@@ -555,7 +557,7 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
     <div className="stack-md">
       <div className="row-between">
         <Link href="/discover" className="btn btn-ghost btn-sm">
-          <ArrowLeft size={16} /> Back
+          <ArrowLeft size={16} /> {t("common.back")}
         </Link>
         {detail.trailerKey && (
           <a
@@ -564,7 +566,7 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
             rel="noopener noreferrer"
             className="btn btn-secondary btn-sm"
           >
-            <Play size={15} /> Watch Trailer <ExternalLink size={13} />
+            <Play size={15} /> {t("title.watchTrailer")} <ExternalLink size={13} />
           </a>
         )}
       </div>
@@ -588,14 +590,16 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
           <div className="detail-info">
             <div className="row-wrap" style={{ marginBottom: 8 }}>
               <span className="status-badge tone-slate">
-                {detail.mediaType === "tv" ? "TV Series" : "Movie"}
+                {detail.mediaType === "tv" ? t("common.series") : t("common.movie")}
               </span>
               {detail.seriesStatus && (
-                <span className="status-badge tone-sky">{detail.seriesStatus}</span>
+                <span className="status-badge tone-sky">
+                  {getLocalizedSeriesStatus(locale, detail.seriesStatus)}
+                </span>
               )}
               {myEntry && (
                 <span className={`status-badge tone-${WATCH_STATUS_META[myEntry.status].tone}`}>
-                  {WATCH_STATUS_META[myEntry.status].label}
+                  {getLocalizedStatusLabel(locale, myEntry.status)}
                 </span>
               )}
             </div>
@@ -619,13 +623,16 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
                 <span className="row-wrap" style={{ gap: 5, color: "var(--accent)", fontWeight: 700 }}>
                   <Star size={14} fill="currentColor" /> {detail.tmdbRating.toFixed(1)} / 10
                   <span className="muted" style={{ fontWeight: 400 }}>
-                    ({detail.voteCount.toLocaleString()})
+                    ({detail.voteCount.toLocaleString(locale)})
                   </span>
                 </span>
               )}
               {detail.mediaType === "tv" && detail.numberOfSeasons > 0 && (
                 <span>
-                  {detail.numberOfSeasons} season{detail.numberOfSeasons === 1 ? "" : "s"}
+                  {detail.numberOfSeasons}{" "}
+                  {detail.numberOfSeasons === 1
+                    ? t("title.seasonSingular")
+                    : t("title.seasonPlural")}
                 </span>
               )}
             </div>
@@ -641,14 +648,13 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
             )}
 
             <p className="detail-overview">
-              {detail.overview || "No synopsis available yet."}
+              {detail.overview || t("title.noOverview")}
             </p>
 
             {/* Quick Status Buttons */}
             <div className="stack-sm">
               <div className="row-wrap">
                 {WATCH_STATUS_ORDER.map((statusKey) => {
-                  const meta = WATCH_STATUS_META[statusKey];
                   const active = myEntry?.status === statusKey;
                   return (
                     <button
@@ -660,7 +666,7 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
                       disabled={saving}
                     >
                       {active && <Check size={14} />}
-                      {meta.label}
+                      {getLocalizedStatusLabel(locale, statusKey)}
                     </button>
                   );
                 })}
@@ -679,14 +685,10 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
                         )
                       }
                       disabled={saving}
-                      title={
-                        myEntry.muted
-                          ? "Alerts muted for this title — click to unmute"
-                          : "Mute episode, premiere & streaming alerts for this title"
-                      }
+                      title={myEntry.muted ? t("title.alertsOn") : t("title.muteAlerts")}
                     >
                       {myEntry.muted ? <BellOff size={14} /> : <Bell size={14} />}
-                      {myEntry.muted ? "Muted" : "Mute Alerts"}
+                      {myEntry.muted ? t("title.muted") : t("title.muteAlerts")}
                     </button>
                     <button
                       type="button"
@@ -694,9 +696,9 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
                       className="btn btn-sm btn-danger"
                       onClick={() => void handleRemove()}
                       disabled={saving}
-                      title="Remove from my library"
+                      title={t("title.removeEntry")}
                     >
-                      <Trash2 size={14} /> Remove
+                      <Trash2 size={14} /> {t("title.remove")}
                     </button>
                   </>
                 )}
@@ -709,9 +711,9 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
                     className="select"
                     value={selectedListId}
                     onChange={(e) => setSelectedListId(e.target.value)}
-                    aria-label="Choose shared watchlist"
+                    aria-label={t("title.addToSharedList")}
                   >
-                    <option value="">Add to a shared list...</option>
+                    <option value="">{t("title.selectSharedList")}</option>
                     {sharedLists.map((list) => (
                       <option key={list.id} value={list.id}>
                         {list.name}
@@ -725,7 +727,7 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
                     onClick={() => void handleAddToSharedList()}
                     disabled={!selectedListId}
                   >
-                    <ListPlus size={15} /> Add
+                    <ListPlus size={15} /> {t("title.add")}
                   </button>
                   {listFeedback && (
                     <span style={{ fontSize: "0.84rem", color: "var(--emerald)" }}>
@@ -747,7 +749,7 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
             <div className="row-between">
               <div className="row-wrap" style={{ gap: 8 }}>
                 <h2 style={{ fontSize: "1.1rem", display: "inline-flex", alignItems: "center", gap: 8 }}>
-                  <Globe size={18} /> Where to Watch
+                  <Globe size={18} /> {t("title.whereToWatch")}
                 </h2>
                 {regionProviders &&
                   profile?.streamingServiceIds &&
@@ -755,7 +757,9 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
                   [...regionProviders.flatrate, ...regionProviders.free].some((p) =>
                     profile.streamingServiceIds?.includes(p.providerId)
                   ) && (
-                    <span className="status-badge tone-emerald">On Your Services</span>
+                    <span className="status-badge tone-emerald">
+                      {t("title.onYourServices")}
+                    </span>
                   )}
               </div>
               <select
@@ -764,7 +768,7 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
                 style={{ height: 32 }}
                 value={selectedRegion}
                 onChange={(e) => setSelectedRegion(e.target.value)}
-                aria-label="Streaming region"
+                aria-label={t("circle.regionTitle")}
               >
                 {STREAMING_REGIONS.map((r) => (
                   <option key={r.code} value={r.code}>
@@ -780,14 +784,17 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
               regionProviders.rent.length === 0 &&
               regionProviders.buy.length === 0) ? (
               <p className="muted" style={{ margin: 0, fontSize: "0.9rem" }}>
-                No streaming, rental, or purchase providers listed for {selectedRegion}.
+                {t("title.noProviders")} ({selectedRegion})
               </p>
             ) : (
               <div className="stack-sm">
                 {regionProviders.flatrate.length > 0 && (
                   <div>
-                    <div className="muted" style={{ fontSize: "0.78rem", fontWeight: 600 }}>
-                      STREAMING
+                    <div
+                      className="muted"
+                      style={{ fontSize: "0.78rem", fontWeight: 600, textTransform: "uppercase" }}
+                    >
+                      {t("title.stream")}
                     </div>
                     <div className="provider-row">
                       {regionProviders.flatrate.map((p) => {
@@ -808,8 +815,11 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
                 )}
                 {regionProviders.free.length > 0 && (
                   <div>
-                    <div className="muted" style={{ fontSize: "0.78rem", fontWeight: 600 }}>
-                      FREE WITH ADS
+                    <div
+                      className="muted"
+                      style={{ fontSize: "0.78rem", fontWeight: 600, textTransform: "uppercase" }}
+                    >
+                      {t("title.freeWithAds")}
                     </div>
                     <div className="provider-row">
                       {regionProviders.free.map((p) => (
@@ -823,8 +833,11 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
                 )}
                 {(regionProviders.rent.length > 0 || regionProviders.buy.length > 0) && (
                   <div>
-                    <div className="muted" style={{ fontSize: "0.78rem", fontWeight: 600 }}>
-                      RENT / BUY
+                    <div
+                      className="muted"
+                      style={{ fontSize: "0.78rem", fontWeight: 600, textTransform: "uppercase" }}
+                    >
+                      {t("title.rentBuy")}
                     </div>
                     <div className="provider-row">
                       {Array.from(
@@ -853,7 +866,7 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
                     className="section-link"
                     style={{ alignSelf: "flex-start" }}
                   >
-                    View all options on TMDB / JustWatch
+                    {t("title.viewAllProviders")}
                   </a>
                 )}
               </div>
@@ -865,11 +878,12 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
             <section className="surface-card stack-md">
               <div className="row-between">
                 <div>
-                  <h2 style={{ fontSize: "1.15rem" }}>Episodes &amp; Seasons</h2>
+                  <h2 style={{ fontSize: "1.15rem" }}>{t("title.episodesAndSeasons")}</h2>
                   <p className="muted tabular" style={{ margin: "4px 0 0", fontSize: "0.84rem" }}>
-                    {regularWatchedCount}
-                    {myEntry?.airedEpisodesCount ? ` / ${myEntry.airedEpisodesCount}` : ""} aired
-                    regular episodes watched (Specials excluded from completion)
+                    {t("title.airedWatchedSummary", {
+                      watched: regularWatchedCount,
+                      total: myEntry?.airedEpisodesCount ? ` / ${myEntry.airedEpisodesCount}` : "",
+                    })}
                   </p>
                 </div>
 
@@ -883,19 +897,19 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
                       void handleToggleEpisodes(
                         currentSeasonAiredKeys,
                         !allCurrentSeasonWatched,
-                        `Season ${selectedSeason}`
+                        t("title.seasonN", { n: selectedSeason })
                       )
                     }
                   >
                     <Check size={14} />
                     {allCurrentSeasonWatched
-                      ? `Unmark Season ${selectedSeason}`
-                      : `Mark Season ${selectedSeason} Watched`}
+                      ? t("title.unmarkSeasonN", { n: selectedSeason })
+                      : t("title.markSeasonNWatched", { n: selectedSeason })}
                   </button>
                 )}
               </div>
 
-              <div className="pill-group" role="tablist" aria-label="Seasons">
+              <div className="pill-group" role="tablist" aria-label={t("title.episodesAndSeasons")}>
                 {sortedSeasons.map((season) => (
                   <button
                     key={season.id}
@@ -905,15 +919,16 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
                     className={`pill-btn ${selectedSeason === season.seasonNumber ? "active" : ""}`}
                     onClick={() => setSelectedSeason(season.seasonNumber)}
                   >
-                    {season.seasonNumber === 0 ? "Specials" : `Season ${season.seasonNumber}`}
+                    {season.seasonNumber === 0
+                      ? t("title.specials")
+                      : t("title.seasonN", { n: season.seasonNumber })}
                   </button>
                 ))}
               </div>
 
               {selectedSeason === 0 && (
                 <p className="muted" style={{ margin: 0, fontSize: "0.84rem" }}>
-                  Season 0 (Specials) can be ticked off for reference and are excluded from your
-                  Caught Up / Watched completion progress.
+                  {t("title.specialsNote")}
                 </p>
               )}
 
@@ -924,7 +939,7 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
                   <div className="skeleton" style={{ height: 76 }} />
                 </div>
               ) : currentSeasonEpisodes.length === 0 ? (
-                <p className="muted">No episode information available for this season yet.</p>
+                <p className="muted">{t("title.noEpisodes")}</p>
               ) : (
                 <div className="episode-list">
                   {currentSeasonEpisodes.map((ep) => {
@@ -939,7 +954,7 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
                           type="button"
                           id={`ep-check-${key}`}
                           className={`episode-check ${isChecked ? "checked" : ""}`}
-                          aria-label={`Mark ${formatEpisodeLabel(ep.seasonNumber, ep.episodeNumber)} as ${isChecked ? "unwatched" : "watched"}`}
+                          aria-label={formatEpisodeLabel(ep.seasonNumber, ep.episodeNumber)}
                           disabled={saving}
                           onClick={() =>
                             void handleToggleEpisodes(
@@ -967,12 +982,12 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
                             </span>
                             {!aired && (
                               <span className="status-badge tone-slate">
-                                {ep.airDate ? `Airs ${ep.airDate}` : "TBA"}
+                                {ep.airDate ? t("title.airsOn", { date: ep.airDate }) : "TBA"}
                               </span>
                             )}
                           </div>
                           <div className="episode-meta tabular">
-                            {ep.airDate || "Air date TBA"}
+                            {ep.airDate || t("title.airDateTba")}
                             {ep.runtime ? ` · ${ep.runtime}m` : ""}
                             {ep.voteAverage > 0 ? ` · TMDB ${ep.voteAverage}` : ""}
                           </div>
@@ -990,9 +1005,9 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
           {detail.crew && detail.crew.length > 0 && (
             <section className="surface-card stack-sm">
               <div className="row-between">
-                <h2 style={{ fontSize: "1.1rem" }}>Directors &amp; Producers</h2>
+                <h2 style={{ fontSize: "1.1rem" }}>{t("title.crew")}</h2>
                 <span className="muted" style={{ fontSize: "0.78rem" }}>
-                  Click anyone to explore their filmography
+                  {t("title.clickExploreCrew")}
                 </span>
               </div>
               <div className="row-wrap" style={{ gap: 10 }}>
@@ -1027,9 +1042,9 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
           {detail.cast.length > 0 && (
             <section className="surface-card stack-sm">
               <div className="row-between">
-                <h2 style={{ fontSize: "1.1rem" }}>Top Cast</h2>
+                <h2 style={{ fontSize: "1.1rem" }}>{t("title.cast")}</h2>
                 <span className="muted" style={{ fontSize: "0.78rem" }}>
-                  Click a cast member to view their credits
+                  {t("title.clickExploreCast")}
                 </span>
               </div>
               <div className="row-wrap" style={{ gap: 10 }}>
@@ -1066,11 +1081,11 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
         {/* Right Sidebar: Personal Log (Rating, Date, Note + Private Toggle) + Friends */}
         <aside className="stack-md">
           <section className="surface-card stack-md">
-            <h2 style={{ fontSize: "1.1rem" }}>Your Log &amp; Review</h2>
+            <h2 style={{ fontSize: "1.1rem" }}>{t("title.yourLog")}</h2>
             <form onSubmit={handleSaveDetails} className="stack-md">
               <div className="stack-sm" style={{ gap: 6 }}>
                 <label htmlFor="rating-select" style={{ fontSize: "0.84rem", fontWeight: 600 }}>
-                  Rating (1–10)
+                  {t("title.ratingScale")}
                 </label>
                 <select
                   id="rating-select"
@@ -1078,7 +1093,7 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
                   value={ratingInput}
                   onChange={(e) => setRatingInput(e.target.value)}
                 >
-                  <option value="">No rating yet</option>
+                  <option value="">{t("title.noRating")}</option>
                   {[...RATING_OPTIONS].reverse().map((r) => (
                     <option key={r} value={String(r)}>
                       {r.toFixed(1)} / 10
@@ -1089,7 +1104,7 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
 
               <div className="stack-sm" style={{ gap: 6 }}>
                 <label htmlFor="watched-date-input" style={{ fontSize: "0.84rem", fontWeight: 600 }}>
-                  Date Watched
+                  {t("title.watchedDate")}
                 </label>
                 <input
                   id="watched-date-input"
@@ -1103,7 +1118,7 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
               <div className="stack-sm" style={{ gap: 6 }}>
                 <div className="row-between" style={{ flexWrap: "wrap", gap: 8 }}>
                   <label htmlFor="note-textarea" style={{ fontSize: "0.84rem", fontWeight: 600 }}>
-                    Notes / Short Review
+                    {t("title.reviewLabel")}
                   </label>
                   <div className="row-wrap" style={{ gap: 12 }}>
                     {!isPrivateNote && (
@@ -1123,7 +1138,7 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
                           checked={isSpoilerNote}
                           onChange={(e) => setIsSpoilerNote(e.target.checked)}
                         />
-                        <EyeOff size={13} /> Contains spoilers
+                        <EyeOff size={13} /> {t("title.spoilerBadge")}
                       </label>
                     )}
                     <label
@@ -1142,7 +1157,7 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
                         checked={isPrivateNote}
                         onChange={(e) => setIsPrivateNote(e.target.checked)}
                       />
-                      <Lock size={13} /> Private note
+                      <Lock size={13} /> {t("title.privateNote")}
                     </label>
                   </div>
                 </div>
@@ -1151,8 +1166,8 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
                   className="textarea"
                   placeholder={
                     isPrivateNote
-                      ? "Private thoughts — only visible to you..."
-                      : "Share your quick take with friends in your circle..."
+                      ? t("title.privatePlaceholder")
+                      : t("title.reviewPlaceholder")
                   }
                   value={noteInput}
                   maxLength={2000}
@@ -1160,10 +1175,10 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
                 />
                 <span className="muted" style={{ fontSize: "0.75rem" }}>
                   {isPrivateNote
-                    ? "Stored privately — hidden from circle members."
+                    ? t("title.privateHint")
                     : isSpoilerNote
-                    ? "Blurred for circle members who haven't marked this title Watched yet."
-                    : "Visible to your private circle on this title page."}
+                    ? t("title.spoilerHint")
+                    : t("title.publicHint")}
                 </span>
               </div>
 
@@ -1298,7 +1313,7 @@ export function TitleDetailClient({ mediaType, tmdbId }: TitleDetailClientProps)
       {detail.recommendations.length > 0 && (
         <section className="section-block" style={{ marginTop: 12 }}>
           <div className="section-head">
-            <h2>More Like This</h2>
+            <h2>{t("title.moreLikeThis")}</h2>
           </div>
           <div className="poster-grid">
             {detail.recommendations.slice(0, 6).map((item) => (
