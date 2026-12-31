@@ -2906,12 +2906,96 @@ textarea {
 }
 
 /* Social Circle Hub & Member Spotlight */
+.hub-carousel {
+  position: relative;
+  min-width: 0;
+}
+
+.hub-carousel-fade {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 44px;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.hub-carousel-fade-left {
+  left: 0;
+  background: linear-gradient(to right, var(--bg-elevated) 18%, transparent);
+}
+
+.hub-carousel-fade-right {
+  right: 0;
+  background: linear-gradient(to left, var(--bg-elevated) 18%, transparent);
+}
+
+.hub-carousel-btn {
+  position: absolute;
+  z-index: 3;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: color-mix(in srgb, var(--bg-elevated) 90%, transparent);
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: var(--shadow-md);
+  backdrop-filter: blur(8px);
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.14s ease;
+}
+
+.hub-carousel-poster .hub-carousel-btn {
+  top: 81px;
+  transform: translateY(-50%);
+}
+
+.hub-carousel-center .hub-carousel-btn {
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.hub-carousel-btn-left {
+  left: 6px;
+}
+
+.hub-carousel-btn-right {
+  right: 6px;
+}
+
+.hub-carousel-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--bg-surface);
+  transform: translateY(-50%) scale(1.06);
+}
+
+.hub-carousel-btn:active {
+  transform: translateY(-50%) scale(0.96);
+}
+
+.hub-carousel-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .hub-members-strip {
   display: flex;
   align-items: center;
   gap: 8px;
   overflow-x: auto;
-  padding-bottom: 2px;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  padding: 2px 0;
+}
+
+.hub-members-strip::-webkit-scrollbar,
+.hub-poster-strip::-webkit-scrollbar {
+  display: none;
 }
 
 .hub-member-chip {
@@ -3026,7 +3110,10 @@ textarea {
   display: flex;
   gap: 10px;
   overflow-x: auto;
-  padding-bottom: 4px;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  padding-bottom: 2px;
 }
 
 .hub-shelf-card,

@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { useApp } from "./AppProvider";
+import { HorizontalCarousel } from "./HorizontalCarousel";
 import { entryDocId, tmdbImageUrl } from "@/lib/tracking";
 import type { MemberSpotlightPayload } from "@/lib/types";
 
@@ -173,7 +174,14 @@ export function MemberSpotlightModal({
                   {t("spotlight.emptyWatching")}
                 </p>
               ) : (
-                <div className="hub-poster-strip">
+                <HorizontalCarousel
+                  trackClassName="hub-poster-strip"
+                  align="poster"
+                  resetKey={`${circleId}:${memberUid}:watching`}
+                  itemCount={data.currentlyWatching.length}
+                  prevLabel={t("common.prev")}
+                  nextLabel={t("common.next")}
+                >
                   {data.currentlyWatching.map((entry) => {
                     const thumb = tmdbImageUrl(entry.posterPath, "w185");
                     return (
@@ -194,7 +202,7 @@ export function MemberSpotlightModal({
                       </Link>
                     );
                   })}
-                </div>
+                </HorizontalCarousel>
               )}
             </section>
 
@@ -210,7 +218,14 @@ export function MemberSpotlightModal({
                     {t("spotlight.emptyOverlaps")}
                   </p>
                 ) : (
-                  <div className="hub-poster-strip">
+                  <HorizontalCarousel
+                    trackClassName="hub-poster-strip"
+                    align="poster"
+                    resetKey={`${circleId}:${memberUid}:overlaps`}
+                    itemCount={data.watchlistOverlaps.length}
+                    prevLabel={t("common.prev")}
+                    nextLabel={t("common.next")}
+                  >
                     {data.watchlistOverlaps.map((item) => {
                       const thumb = tmdbImageUrl(item.posterPath, "w185");
                       return (
@@ -231,7 +246,7 @@ export function MemberSpotlightModal({
                         </Link>
                       );
                     })}
-                  </div>
+                  </HorizontalCarousel>
                 )}
               </section>
             )}

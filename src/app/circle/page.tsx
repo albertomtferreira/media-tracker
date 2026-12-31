@@ -28,6 +28,7 @@ import {
 import { collection, limit, onSnapshot, orderBy, query } from "firebase/firestore";
 import { useApp } from "@/components/AppProvider";
 import { CircleActivityCard } from "@/components/CircleActivityCard";
+import { HorizontalCarousel } from "@/components/HorizontalCarousel";
 import { MemberSpotlightModal } from "@/components/MemberSpotlightModal";
 import { db } from "@/lib/firebase-client";
 import { postCircleMessage } from "@/lib/firestore-actions";
@@ -369,7 +370,14 @@ export default function CircleHubPage() {
               </span>
             </div>
 
-            <div className="hub-members-strip">
+            <HorizontalCarousel
+              trackClassName="hub-members-strip"
+              align="center"
+              resetKey={activeCircle.id}
+              itemCount={displayMembers.length}
+              prevLabel={t("common.prev")}
+              nextLabel={t("common.next")}
+            >
               {displayMembers.map((m) => {
                 const isSelf = m.uid === profile?.uid;
                 return (
@@ -409,7 +417,7 @@ export default function CircleHubPage() {
                   </button>
                 );
               })}
-            </div>
+            </HorizontalCarousel>
           </section>
 
           {/* Main 2-Column Social Grid */}
@@ -613,7 +621,14 @@ export default function CircleHubPage() {
                     </div>
                   ) : shelfTab === "watching" ? (
                     hub && hub.watchingNow.length > 0 ? (
-                      <div className="hub-poster-strip">
+                      <HorizontalCarousel
+                        trackClassName="hub-poster-strip"
+                        align="poster"
+                        resetKey={`${activeCircle.id}:watching`}
+                        itemCount={hub.watchingNow.length}
+                        prevLabel={t("common.prev")}
+                        nextLabel={t("common.next")}
+                      >
                         {hub.watchingNow.map((item) => {
                           const thumb = tmdbImageUrl(item.posterPath, "w185");
                           return (
@@ -639,14 +654,21 @@ export default function CircleHubPage() {
                             </Link>
                           );
                         })}
-                      </div>
+                      </HorizontalCarousel>
                     ) : (
                       <p className="muted" style={{ margin: 0, fontSize: "0.84rem" }}>
                         {t("home.continueEmpty")}
                       </p>
                     )
                   ) : hub && hub.topRated.length > 0 ? (
-                    <div className="hub-poster-strip">
+                    <HorizontalCarousel
+                      trackClassName="hub-poster-strip"
+                      align="poster"
+                      resetKey={`${activeCircle.id}:top_rated`}
+                      itemCount={hub.topRated.length}
+                      prevLabel={t("common.prev")}
+                      nextLabel={t("common.next")}
+                    >
                       {hub.topRated.map((item) => {
                         const thumb = tmdbImageUrl(item.posterPath, "w185");
                         return (
@@ -671,7 +693,7 @@ export default function CircleHubPage() {
                           </Link>
                         );
                       })}
-                    </div>
+                    </HorizontalCarousel>
                   ) : (
                     <p className="muted" style={{ margin: 0, fontSize: "0.84rem" }}>
                       {t("spotlight.emptyReviews")}
